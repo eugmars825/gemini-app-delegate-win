@@ -1,0 +1,159 @@
+# gemini-app-delegate
+
+**English** | [简体中文](README.zh-CN.md)
+
+Turn macOS native **Gemini.app (Task Mode + Connected Folders)** into a **zero-focus-stealing background worker** for **Claude Code, Codex, Antigravity, Cursor, OpenCode**, or any shell script — via a single **CLI + Stdio MCP Server + Agent Skill**.
+
+No OAuth token extraction. No cookie scraping. No private API reverse engineering. Just standard macOS Accessibility (`cua-driver`) + local file handoff through your own official `/Applications/Gemini.app`.
+
+---
+
+## Why?
+
+If you subscribe to **Google AI Pro / Ultra**, your **Gemini App** quota is **separate** from coding-agent quotas (Antigravity, Claude Code, Codex, etc.).
+
+macOS native `Gemini.app` includes **Task Mode** with **Connected Folders** — it can read/write local files, run offline `python3` / `swift` / `git` / `node`, invoke built-in approval-free `google:search` / `google:browse`, and fan out subagents. However, its sandbox **cannot** drive your logged-in browser, run full `xcodebuild`/Simulator, or execute unattended `curl`/`git push`.
+
+Instead of manually copy-pasting prompts back and forth as a human router:
+
+```mermaid
+flowchart LR
+    A["Host Agent\n(Claude Code / Codex /\nAntigravity / Cursor)"] -->|"1. Write task.md + data\ninto workdir"| FS["Local Folder\n(Pre-authorized Connected Folder)"]
+    A -->|"2. Background AX (~6s flock)\nNew Task -> Mount narrowest folder -> Send"| G["macOS Gemini.app\n(Task Mode · Separate Quota)"]
+    G <-->|"3. Read context, run offline tools /\ngoogle:search, write result.md"| FS
+    FS -->|"4. Sentinel detected\nRead result.md & verify/compile/commit"| A
+```
+
+---
+
+## What Works vs. What Doesn't (Empirically Verified on macOS)
+
+| Capability in `Gemini.app` Task Mode | Status | Details |
+| :--- | :---: | :--- |
+| Read/write files inside Connected Folders | ✅ Supported | Built-in file tools + `bash`; 24h temporary backups |
+| Offline `bash`, `python3`, `git`, `swift`, Homebrew `node` | ✅ Supported | Commands >10s auto-background without being killed |
+| Built-in web search (`google:search`, `google:browse`) & Workspace | ✅ Approval-free | No confirmation prompt; great for deep research |
+| Parallel sub-research fan-out | ✅ Supported | Internal subagent support inside Task Mode |
+| Terminal networking (`curl`, `git push`, `pip`/`npm install`) | ❌ Blocked / prompts | Default offline sandbox; enabling network pops a blocking UI approval card |
+| Logged-in browser automation / host private `~/.local/bin` CLIs | ❌ Sandboxed | `$HOME` is isolated inside Gemini's sandbox directory |
+| Full `xcodebuild` / iOS Simulator / keychain signing | ❌ Limited | CommandLineTools/sandbox restrictions prevent full Xcode pipelines |
+
+**Best split**: Let your host agent handle browser scraping, full builds/tests, and git commits; delegate deep web research, long docs/PRDs, copywriting, offline data/image scripts, and scoped repo drafts to `gemini-app-delegate`.
+
+---
+
+## Key Features
+
+- **Zero Focus Stealing & Cross-Space**: Drives `Gemini.app` via `cua-driver` background Accessibility (`delivery_mode="background"`). Works even while you are in another full-screen macOS Space.
+- **Least-Privilege Folder Resolution**: Dynamically reads your pre-authorized Connected Folders and mounts the **deepest** folder matching `--workdir` (e.g. `~/dev/my-app` instead of `~/dev`). Refuses mounting `~` unless `--allow-home` is explicitly passed.
+- **Work Directly in Project Repos (Git-Clean)**: Writes handoff artifacts to `<workdir>/.gemini-handoff/<job-id>/` and adds `.gemini-handoff/` only to `.git/info/exclude` (never mutates tracked `.gitignore`).
+- **Multi-Agent Concurrency Safe**: Holds an exclusive `flock` only for the ~6s UI dispatch phase, then releases immediately so multiple agents can run parallel background `Gemini.app` tasks concurrently.
+- **Zero Python Dependencies**: Pure Python 3.9+ stdlib. Ships both a CLI and a built-in JSON-RPC 2.0 Stdio MCP server (`--mcp`).
+- **Bilingual (EN / ZH)**: Supports English & Simplified Chinese macOS `Gemini.app` UI and auto-matches prompt language.
+
+---
+
+## Prerequisites
+
+1. **Apple Silicon Mac** running **macOS 15+** with native **`/Applications/Gemini.app`** installed and signed into an account with Task Mode enabled.
+2. **Pre-authorize at least one folder once** in `Gemini.app`: open a new conversation → switch to **Task** mode → click **Folders** → **Add new folder...** (e.g. `~/dev` or `~/Downloads`). Once pre-authorized, `gemini-app-delegate` can attach it automatically with zero file-picker popups.
+3. **Install [`cua-driver`](https://github.com/trycua/cua)** (open-source macOS background AX driver) and grant Accessibility permission:
+   ```bash
+   brew install --cask cuadriver
+   # or: curl -fsSL https://cua.ai/driver/install.sh | bash
+   cua-driver permissions grant
+   ```
+
+---
+
+## Installation
+
+```bash
+# With uv (recommended)
+uv tool install git+https://github.com/monkey-sking/gemini-app-delegate.git
+
+# Or with pipx
+pipx install git+https://github.com/monkey-sking/gemini-app-delegate.git
+
+# Or from a local clone
+git clone https://github.com/monkey-sking/gemini-app-delegate.git
+cd gemini-app-delegate
+uv tool install --editable .
+```
+
+Verify your setup:
+```bash
+gemini-app-delegate doctor
+gemini-app-delegate folders --refresh
+```
+
+---
+
+## CLI Quick Start
+
+```bash
+# 1. Read-only analysis inside a project folder (auto-mounts narrowest authorized folder)
+gemini-app-delegate run \
+  --workdir ~/dev/my-app \
+  --context-file ~/dev/my-app/README.md \
+  --prompt "Audit the architecture and propose a minimal refactor plan" \
+  --no-wait
+
+# 2. Allow direct edits inside the project folder
+gemini-app-delegate run \
+  --workdir ~/dev/my-app \
+  --direct \
+  --prompt "Refactor docs/ according to the new API spec and list all changed files" \
+  --no-wait
+
+# 3. Standalone research (auto-picks a safe default handoff dir)
+gemini-app-delegate run \
+  --prompt "Compare the top 5 local-first sync engines in 2026 with primary-source URLs" \
+  --no-wait
+
+# 4. Multi-folder task (e.g. project repo + Downloads)
+gemini-app-delegate run \
+  --workdir ~/dev/my-app \
+  --folder ~/Downloads \
+  --prompt "Analyze ~/Downloads/export.csv and generate SVG charts into ~/Downloads/out/" \
+  --no-wait
+
+# 5. Check status, wait, or read result (lock-free)
+gemini-app-delegate status <job_id>
+gemini-app-delegate wait <job_id> --timeout 600
+gemini-app-delegate read <job_id>
+gemini-app-delegate jobs
+```
+
+---
+
+## MCP Integration (Claude Code / Codex / Antigravity / Cursor)
+
+`gemini-app-delegate --mcp` exposes 7 MCP tools: `gemini_app_doctor`, `gemini_app_folders`, `gemini_app_delegate`, `gemini_app_status`, `gemini_app_wait`, `gemini_app_read_result`, and `gemini_app_jobs`.
+
+Add to your MCP config (`claude_desktop_config.json`, `.mcp.json`, `~/.codex/config.toml`, Cursor MCP settings, or Antigravity `mcp_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "gemini-app-delegate": {
+      "command": "gemini-app-delegate",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+You can also install the bundled Agent Skill from [`skills/gemini-app-delegate/SKILL.md`](skills/gemini-app-delegate/SKILL.md) so your agents automatically know when to delegate vs. execute locally.
+
+---
+
+## Caveats & Responsible Use
+
+- **Single-window behavior**: `Gemini.app` has one main window. Dispatching a background task switches that window to a new Task conversation (without stealing system focus from your active app). If you want complete visual isolation while browsing `Gemini.app` simultaneously, consider placing `Gemini.app` on a `cua-driver` virtual `agent_display`.
+- **English UI note**: Multilingual identifiers and labels are included; if Google changes UI strings in a future `Gemini.app` update, open an issue with `cua-driver call get_window_state` element labels and we'll update the matchers.
+- **Disclaimer**: This is an unofficial local macOS Accessibility bridge intended for personal single-user productivity with your own installed `Gemini.app`. It never extracts OAuth tokens, scrapes cookies, or bypasses sandboxes. Please respect Google's Terms of Service and avoid abusive high-frequency automation.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Unit tests and public-repo hygiene guardrails for gemini-app-delegate."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SRC_DIR = REPO_ROOT / "src"
+sys.path.insert(0, str(SRC_DIR))
+
+from gemini_app_delegate import cli as gad  # noqa: E402
+
+
+class TestFolderResolution(unittest.TestCase):
+    def setUp(self):
+        self.home = Path.home().resolve()
+        self.authorized = [
+            {"name": "user", "path": "~"},
+            {"name": "dev", "path": "~/dev"},
+            {"name": "my-app", "path": "~/dev/my-app"},
+            {"name": "Downloads", "path": "~/Downloads"},
+            {"name": "Applications", "path": "/Applications"},
+        ]
+
+    def test_picks_narrowest_subfolder(self):
+        target = self.home / "dev" / "my-app" / "docs" / "design"
+        matched = gad.resolve_authorized_folder(target, self.authorized)
+        self.assertEqual(matched["name"], "my-app")
+
+    def test_falls_back_to_parent_when_sibling(self):
+        target = self.home / "dev" / "other-project"
+        matched = gad.resolve_authorized_folder(target, self.authorized)
+        self.assertEqual(matched["name"], "dev")
+
+    def test_refuses_home_by_default(self):
+        target = self.home / "unlisted-folder"
+        with self.assertRaises(gad.DelegateError) as ctx:
+            gad.resolve_authorized_folder(target, self.authorized, allow_home=False)
+        self.assertEqual(ctx.exception.code, "HOME_MOUNT_REFUSED")
+
+    def test_allows_home_when_explicit(self):
+        target = self.home / "unlisted-folder"
+        matched = gad.resolve_authorized_folder(target, self.authorized, allow_home=True)
+        self.assertEqual(matched["name"], "user")
+
+    def test_rejects_outside_path(self):
+        with self.assertRaises(gad.DelegateError) as ctx:
+            gad.resolve_authorized_folder(Path("/var/tmp/not-authorized"), self.authorized)
+        self.assertEqual(ctx.exception.code, "FOLDER_NOT_AUTHORIZED")
+
+    def test_choose_default_handoff_prefers_authorized_non_home_root(self):
+        orig = os.environ.pop("GEMINI_DELEGATE_HANDOFF_DIR", None)
+        try:
+            picked = gad.choose_default_handoff_root([{"name": "Downloads", "path": "~/Downloads"}])
+            self.assertEqual(picked, (self.home / "Downloads" / "gemini-handoff").resolve())
+        finally:
+            if orig is not None:
+                os.environ["GEMINI_DELEGATE_HANDOFF_DIR"] = orig
+
+
+class TestGitExcludeSentinelAndLang(unittest.TestCase):
+    def test_git_local_exclude_is_idempotent_and_leaves_gitignore_untouched(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            self.assertFalse((repo / ".gitignore").exists())
+            self.assertTrue(gad.ensure_git_local_exclude(repo, ".gemini-handoff/"))
+            self.assertFalse(gad.ensure_git_local_exclude(repo, ".gemini-handoff/"))
+            self.assertFalse((repo / ".gitignore").exists())
+            excl = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+            self.assertEqual(excl.splitlines().count(".gemini-handoff/"), 1)
+
+    def test_sentinel_roundtrip(self):
+        jid = "gem-20261209-120000-abcdef"
+        body = "# Report\n\nAll good.\n\n" + gad.make_sentinel(jid) + "\n"
+        self.assertTrue(gad.has_sentinel(body, jid))
+        self.assertFalse(gad.has_sentinel(body, "gem-other"))
+        stripped = gad.strip_sentinel(body, jid)
+        self.assertNotIn("GEMINI_DELEGATE_DONE", stripped)
+        self.assertIn("All good.", stripped)
+
+    def test_bilingual_prompt_detection(self):
+        self.assertEqual(gad.detect_prompt_lang("Audit this repository"), "en")
+        self.assertEqual(gad.detect_prompt_lang("帮我调研这份文档"), "zh")
+        self.assertEqual(gad.detect_prompt_lang("帮我调研", "en"), "en")
+
+
+class TestMenuParsingAndLock(unittest.TestCase):
+    def test_parse_folder_menu_items(self):
+        elements = [
+            {"role": "AXMenu", "element_token": "s1:20"},
+            {"role": "AXMenuItem", "title": "my-app", "value": "~/dev/my-app", "enabled": True, "element_token": "s1:36"},
+            {"role": "AXMenuItem", "title": "Add new folder...", "value": "", "enabled": True, "element_token": "s1:49"},
+            {"role": "AXMenuItem", "title": "disabled", "value": "~/Desktop", "enabled": False, "element_token": "s1:50"},
+        ]
+        items = gad.parse_folder_menu_items(elements)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["name"], "my-app")
+        self.assertEqual(items[0]["element_token"], "s1:36")
+
+    def test_find_element_role_only_and_english_labels(self):
+        elements = [
+            {"role": "AXMenu", "element_token": "s1:1"},
+            {"role": "AXButton", "label": "Task", "element_token": "s1:2"},
+            {"role": "AXButton", "label": "Folders", "element_token": "s1:3"},
+            {"role": "AXButton", "label": "Submit", "element_token": "s1:4"},
+        ]
+        self.assertEqual(gad.find_element(elements, roles=("AXMenu",))["element_token"], "s1:1")
+        self.assertEqual(gad.find_element(elements, roles=("AXButton",), labels=gad.TASK_MODE_LABELS)["element_token"], "s1:2")
+        self.assertEqual(gad.find_folder_chip_button(elements)["element_token"], "s1:3")
+        self.assertEqual(gad.find_element(elements, roles=("AXButton",), labels=gad.SEND_BTN_LABELS)["element_token"], "s1:4")
+
+    def test_dispatch_lock_serializes_callers(self):
+        order = []
+        with tempfile.TemporaryDirectory() as td:
+            orig_cache, orig_lock = gad.CACHE_DIR, gad.LOCK_FILE
+            try:
+                gad.CACHE_DIR = Path(td)
+                gad.LOCK_FILE = Path(td) / "dispatch.lock"
+
+                def worker(tag, hold):
+                    with gad.dispatch_lock(timeout_sec=5):
+                        order.append(f"enter:{tag}")
+                        time.sleep(hold)
+                        order.append(f"exit:{tag}")
+
+                t1 = threading.Thread(target=worker, args=("A", 0.3))
+                t2 = threading.Thread(target=worker, args=("B", 0.05))
+                t1.start()
+                time.sleep(0.05)
+                t2.start()
+                t1.join()
+                t2.join()
+            finally:
+                gad.CACHE_DIR, gad.LOCK_FILE = orig_cache, orig_lock
+        self.assertEqual(order, ["enter:A", "exit:A", "enter:B", "exit:B"])
+
+
+class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
+    def test_mcp_initialize_and_tools_list(self):
+        reqs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        ]
+        stdin_data = "\n".join(json.dumps(r) for r in reqs) + "\n"
+        env = dict(os.environ, PYTHONPATH=str(SRC_DIR))
+        proc = subprocess.run(
+            [sys.executable, "-m", "gemini_app_delegate.cli", "--mcp"],
+            input=stdin_data,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+            env=env,
+        )
+        lines = [json.loads(line) for line in proc.stdout.strip().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["result"]["serverInfo"]["name"], "gemini-app-delegate")
+        tool_names = [t["name"] for t in lines[1]["result"]["tools"]]
+        self.assertIn("gemini_app_delegate", tool_names)
+        self.assertIn("gemini_app_folders", tool_names)
+
+    def test_no_hardcoded_personal_paths_in_repo(self):
+        user_path_re = re.compile(r"/Users/[a-zA-Z0-9._-]+/")
+        email_re = re.compile(r"[a-zA-Z0-9._%+-]+@(?!users\.noreply\.github\.com|example\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
+        for path in REPO_ROOT.rglob("*"):
+            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
+                continue
+            if path == Path(__file__).resolve():
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            self.assertIsNone(user_path_re.search(text), f"Hardcoded macOS user path found in {path}")
+            self.assertIsNone(email_re.search(text), f"Personal email found in {path}")
+
+
+if __name__ == "__main__":
+    unittest.main()
