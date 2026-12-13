@@ -243,6 +243,47 @@ class TestWindowsPortFeatures(unittest.TestCase):
             self.assertTrue(any("binary" in w.lower() for w in warnings))
             self.assertTrue(any("direct" in w.lower() for w in warnings))
 
+    def test_macos_paste_into_element_uses_background_type_text_for_long_prompts(self):
+        calls = []
+
+        def fake_call(self, tool, args=None, *, timeout=25.0):
+            calls.append((tool, dict(args or {})))
+            if tool == "get_window_state":
+                return {
+                    "elements": [
+                        {
+                            "role": "AXTextArea",
+                            "element_token": "s1:99",
+                            "frame": {"x": 10, "y": 10, "w": 200, "h": 40},
+                        }
+                    ]
+                }
+            return {"effect": "confirmed"}
+
+        orig_is_mac = gad.IS_MACOS
+        orig_is_win = gad.IS_WINDOWS
+        orig_call = gad.CuaClient.call
+        try:
+            gad.IS_MACOS = True
+            gad.IS_WINDOWS = False
+            gad.CuaClient.call = fake_call  # type: ignore[method-assign]
+            client = gad.CuaClient(binary="dummy-cua")
+            client.binary = "dummy-cua"
+            long_prompt = "line1\nline2\n" + ("x" * 250)
+            method = client.paste_into_element(
+                100,
+                200,
+                lambda items: gad.find_element(items, roles=gad.TEXT_INPUT_ROLES),
+                long_prompt,
+            )
+            self.assertEqual(method, "type_text")
+            self.assertEqual(calls[-1][0], "type_text")
+            self.assertEqual(calls[-1][1]["delivery_mode"], "background")
+        finally:
+            gad.IS_MACOS = orig_is_mac
+            gad.IS_WINDOWS = orig_is_win
+            gad.CuaClient.call = orig_call  # type: ignore[method-assign]
+
 
 class TestQuotaFallbackHook(unittest.TestCase):
     def setUp(self):
@@ -399,6 +440,7 @@ class TestPackageManifestsAndNodeShim(unittest.TestCase):
         plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         mcp = json.loads((REPO_ROOT / "mcp_config.json").read_text(encoding="utf-8"))
         hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
+        hooks_mac = json.loads((REPO_ROOT / "hooks" / "hooks.macos.json").read_text(encoding="utf-8"))
 
         self.assertEqual(pkg["version"], gad.__version__)
         self.assertEqual(plugin["version"], gad.__version__)
@@ -406,6 +448,12 @@ class TestPackageManifestsAndNodeShim(unittest.TestCase):
         self.assertEqual(pkg["publishConfig"]["registry"], "https://npm.pkg.github.com")
         self.assertIn("gemini-app-delegate", mcp["mcpServers"])
         self.assertIn("gemini-app-quota-fallback", hooks)
+        self.assertEqual(
+            hooks_mac["gemini-app-quota-fallback"]["PreInvocation"][0]["command"],
+            "python3 hooks/quota_fallback.py",
+        )
+        self.assertTrue((REPO_ROOT / "scripts" / "install-macos.sh").is_file())
+        self.assertTrue((REPO_ROOT / "scripts" / "install-windows.ps1").is_file())
 
     def test_node_cli_shim_version(self):
         import shutil

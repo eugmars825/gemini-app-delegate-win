@@ -961,7 +961,7 @@ class CuaClient:
            captures target screenshot coordinates and uses scoped foreground Ctrl+V / Cmd+V paste,
            preserving any prior plain-text clipboard contents.
         """
-        if "\n" not in text and len(text) <= 180:
+        if IS_MACOS or ("\n" not in text and len(text) <= 180):
             st = self.get_elements(pid, window_id, max_depth=22, max_elements=450, timeout_ms=8000)
             target = find_target(filter_gemini_web_elements(st["elements"]))
             if not target:

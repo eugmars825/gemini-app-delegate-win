@@ -1,7 +1,7 @@
 {
   "name": "gemini-app-delegate",
   "displayName": "Gemini App Delegate (Windows & macOS)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Cross-platform CLI & MCP bridge to delegate heavy research, docs, and analysis from any coding agent to native Gemini desktop apps (Windows Gemini.exe Chat/Task dual-mode & macOS Gemini.app Task Mode).",
   "author": {
     "name": "eugmars825 (Windows port of monkey-sking/gemini-app-delegate)"

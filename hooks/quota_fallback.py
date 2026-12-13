@@ -51,9 +51,17 @@ def _resolve_cli_bin() -> str:
     if on_path:
         return on_path
     exe_name = "gemini-app-delegate.exe" if sys.platform == "win32" else "gemini-app-delegate"
-    local_bin = Path.home() / ".local" / "bin" / exe_name
-    if local_bin.is_file():
-        return str(local_bin)
+    candidates = [Path.home() / ".local" / "bin" / exe_name]
+    if sys.platform != "win32":
+        candidates.extend(
+            [
+                Path("/opt/homebrew/bin/gemini-app-delegate"),
+                Path("/usr/local/bin/gemini-app-delegate"),
+            ]
+        )
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
     return "gemini-app-delegate"
 
 

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,6 +39,33 @@ jobs:
 
       - name: Verify Node wrapper CLI
         run: node bin/gemini-app-delegate.js --version
+
+      - name: Smoke-test quota fallback hook
+        shell: python
+        run: |
+          import json
+          import subprocess
+          import sys
+
+          payload = json.dumps({
+              "hookEventName": "PreInvocation",
+              "invocationNum": 0,
+              "lastUserInput": "!gemini status",
+          })
+          proc = subprocess.run(
+              [sys.executable, "hooks/quota_fallback.py"],
+              input=payload,
+              capture_output=True,
+              text=True,
+              encoding="utf-8",
+              check=True,
+          )
+          data = json.loads(proc.stdout.strip())
+          assert data.get("terminationBehavior") == "terminate", data
+
+      - name: Syntax-check macOS installer
+        if: matrix.os != 'windows-latest'
+        run: bash -n scripts/install-macos.sh
 
   release:
     name: Build & Publish GitHub Release
@@ -60,32 +87,82 @@ jobs:
       - name: Build Python wheel and sdist
         run: uv build --out-dir dist
 
-      - name: Build Antigravity plugin bundle and SHA256SUMS
+      - name: Build macOS, Windows, and plugin bundles + SHA256SUMS
         shell: python
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           import hashlib
           import os
+          import tarfile
           import zipfile
           from pathlib import Path
 
           tag = os.environ["TAG_NAME"]
           dist = Path("dist")
           dist.mkdir(parents=True, exist_ok=True)
-          zip_path = dist / f"gemini-app-delegate-antigravity-plugin-{tag}.zip"
+          (dist / ".gitignore").unlink(missing_ok=True)
 
-          plugin_files = [
+          common_plugin = [
               ("plugin.json", "plugin.json"),
               ("mcp_config.json", "mcp_config.json"),
-              ("hooks.json", "hooks.json"),
               ("hooks/quota_fallback.py", "hooks/quota_fallback.py"),
               ("skills/gemini-app-delegate/SKILL.md", "skills/gemini-app-delegate/SKILL.md"),
               ("README.md", "README.md"),
               ("LICENSE", "LICENSE"),
           ]
-          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-              for src_rel, arc_rel in plugin_files:
+          common_pkg = [
+              ("pyproject.toml", "pyproject.toml"),
+              ("src/gemini_app_delegate/__init__.py", "src/gemini_app_delegate/__init__.py"),
+              ("src/gemini_app_delegate/cli.py", "src/gemini_app_delegate/cli.py"),
+          ]
+
+          # 1. All-in-one macOS bundle (.tar.gz with executable installer & python3 hooks)
+          mac_prefix = f"gemini-app-delegate-macos-{tag}"
+          mac_tar = dist / f"{mac_prefix}.tar.gz"
+          mac_files = (
+              common_plugin
+              + common_pkg
+              + [
+                  ("hooks/hooks.macos.json", "hooks.json"),
+                  ("hooks/hooks.macos.json", "hooks/hooks.macos.json"),
+                  ("scripts/install-macos.sh", "scripts/install-macos.sh"),
+              ]
+          )
+          with tarfile.open(mac_tar, "w:gz") as tf:
+              for src_rel, arc_rel in mac_files:
+                  info = tf.gettarinfo(src_rel, arcname=f"{mac_prefix}/{arc_rel}")
+                  if arc_rel in ("scripts/install-macos.sh", "hooks/quota_fallback.py"):
+                      info.mode = 0o755
+                  else:
+                      info.mode = 0o644
+                  with open(src_rel, "rb") as fh:
+                      tf.addfile(info, fh)
+
+          # 2. All-in-one Windows bundle (.zip with PowerShell installer)
+          win_prefix = f"gemini-app-delegate-windows-{tag}"
+          win_zip = dist / f"{win_prefix}.zip"
+          win_files = (
+              common_plugin
+              + common_pkg
+              + [
+                  ("hooks.json", "hooks.json"),
+                  ("scripts/install-windows.ps1", "scripts/install-windows.ps1"),
+              ]
+          )
+          with zipfile.ZipFile(win_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for src_rel, arc_rel in win_files:
+                  zf.write(src_rel, arcname=f"{win_prefix}/{arc_rel}")
+
+          # 3. Drop-in Antigravity plugin zips (macOS + Windows)
+          mac_plug_zip = dist / f"gemini-app-delegate-antigravity-plugin-macos-{tag}.zip"
+          with zipfile.ZipFile(mac_plug_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for src_rel, arc_rel in common_plugin + [("hooks/hooks.macos.json", "hooks.json")]:
+                  zf.write(src_rel, arcname=arc_rel)
+
+          win_plug_zip = dist / f"gemini-app-delegate-antigravity-plugin-windows-{tag}.zip"
+          with zipfile.ZipFile(win_plug_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for src_rel, arc_rel in common_plugin + [("hooks.json", "hooks.json")]:
                   zf.write(src_rel, arcname=arc_rel)
 
           sums = []
@@ -103,16 +180,29 @@ jobs:
           body: |
             ## Installation
 
-            **Python / CLI (`uv`):**
+            ### macOS (Apple Silicon / Intel, Task Mode + `python3` Hooks)
+            Download `gemini-app-delegate-macos-${{ github.ref_name }}.tar.gz`:
+            ```bash
+            tar -xzf gemini-app-delegate-macos-${{ github.ref_name }}.tar.gz
+            cd gemini-app-delegate-macos-${{ github.ref_name }}
+            ./scripts/install-macos.sh --install-cua
+            ```
+            Or extract `gemini-app-delegate-antigravity-plugin-macos-${{ github.ref_name }}.zip` directly into `~/.gemini/config/plugins/gemini-app-delegate/`.
+
+            ### Windows 10 / 11 (`Gemini.exe` Dual-Mode)
+            Download `gemini-app-delegate-windows-${{ github.ref_name }}.zip` and run:
             ```powershell
+            .\scripts\install-windows.ps1
+            ```
+            Or extract `gemini-app-delegate-antigravity-plugin-windows-${{ github.ref_name }}.zip` into `%USERPROFILE%\.gemini\config\plugins\gemini-app-delegate\`.
+
+            ### Python CLI (`uv`, Windows & macOS)
+            ```bash
             uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git@${{ github.ref_name }}
             ```
 
-            **Antigravity Plugin Zip:**
-            Download `gemini-app-delegate-antigravity-plugin-${{ github.ref_name }}.zip` below and extract into `~/.gemini/config/plugins/gemini-app-delegate/`.
-
-            **GitHub Packages (npm):**
-            ```powershell
+            ### GitHub Packages (npm wrapper, Windows & macOS)
+            ```bash
             npm install -g @eugmars825/gemini-app-delegate-win --registry=https://npm.pkg.github.com
             ```
 

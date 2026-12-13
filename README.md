@@ -47,22 +47,45 @@ If you subscribe to **Google AI Pro / Ultra**, your **Gemini App** quota is **se
 
 ## Installation
 
-```powershell
-# Recommended on Windows / macOS with uv
+### macOS (Apple Silicon / Intel)
+
+```bash
+# Option A: Download & run the all-in-one macOS Release bundle (includes Task Mode + python3 hooks)
+tar -xzf gemini-app-delegate-macos-v0.2.1.tar.gz
+cd gemini-app-delegate-macos-v0.2.1
+./scripts/install-macos.sh --install-cua
+
+# Option B: Direct install via uv + GitHub clone
+brew install --cask cuadriver
+cua-driver permissions grant
 uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git
+```
 
-# Or install the prebuilt GitHub Packages npm CLI wrapper (requires Python 3.9+ on PATH)
+### Windows 10 / 11
+
+```powershell
+# Option A: Download & run the all-in-one Windows Release bundle
+.\scripts\install-windows.ps1
+
+# Option B: Direct install via uv
+uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git
+```
+
+### GitHub Packages (npm, Windows & macOS)
+
+Requires Python 3.9+ on `PATH`:
+
+```bash
 npm install -g @eugmars825/gemini-app-delegate-win --registry=https://npm.pkg.github.com
+```
 
-# Or install from GitHub Releases (.whl / Antigravity plugin .zip)
-# https://github.com/eugmars825/gemini-app-delegate-win/releases
+### Release Archives (Direct Downloads)
+Download platform bundles, Antigravity plugin zips (`macos` / `windows`), or Python `.whl` / `.tar.gz` directly from:
+https://github.com/eugmars825/gemini-app-delegate-win/releases
 
-# Or from a local clone
-git clone https://github.com/eugmars825/gemini-app-delegate-win.git
-cd gemini-app-delegate-win
-uv tool install --editable .
+### Verify Setup
 
-# Verify setup
+```bash
 gemini-app-delegate --version
 gemini-app-delegate doctor
 ```

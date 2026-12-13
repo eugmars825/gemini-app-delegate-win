@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemini-app-delegate"
-version = "0.2.0"
+version = "0.2.1"
 description = "Cross-platform CLI & MCP bridge to delegate tasks from any AI coding agent to macOS Gemini.app (Task Mode) and Windows Gemini.exe (Task/Chat dual-mode)"
 readme = "README.md"
 license = "MIT"
