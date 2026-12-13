@@ -1,0 +1,16 @@
+{
+  "name": "gemini-app-delegate",
+  "displayName": "Gemini App Delegate (Windows & macOS)",
+  "version": "0.2.0",
+  "description": "Cross-platform CLI & MCP bridge to delegate heavy research, docs, and analysis from any coding agent to native Gemini desktop apps (Windows Gemini.exe Chat/Task dual-mode & macOS Gemini.app Task Mode).",
+  "author": {
+    "name": "eugmars825 (Windows port of monkey-sking/gemini-app-delegate)"
+  },
+  "homepage": "https://github.com/eugmars825/gemini-app-delegate-win",
+  "repository": "https://github.com/eugmars825/gemini-app-delegate-win",
+  "suggestedPrompts": [
+    "Run gemini-app-delegate doctor to check Windows Gemini.exe and cua-driver readiness",
+    "Delegate deep technical research to Gemini.exe in temporary chat mode",
+    "Delegate a codebase README review to Gemini.exe and read result.md"
+  ]
+}

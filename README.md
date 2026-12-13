@@ -51,6 +51,12 @@ If you subscribe to **Google AI Pro / Ultra**, your **Gemini App** quota is **se
 # Recommended on Windows / macOS with uv
 uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git
 
+# Or install the prebuilt GitHub Packages npm CLI wrapper (requires Python 3.9+ on PATH)
+npm install -g @eugmars825/gemini-app-delegate-win --registry=https://npm.pkg.github.com
+
+# Or install from GitHub Releases (.whl / Antigravity plugin .zip)
+# https://github.com/eugmars825/gemini-app-delegate-win/releases
+
 # Or from a local clone
 git clone https://github.com/eugmars825/gemini-app-delegate-win.git
 cd gemini-app-delegate-win

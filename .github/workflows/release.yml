@@ -1,0 +1,141 @@
+name: Test, Release, and Publish Packages
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify Node wrapper CLI
+        run: node bin/gemini-app-delegate.js --version
+
+  release:
+    name: Build & Publish GitHub Release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build Python wheel and sdist
+        run: uv build --out-dir dist
+
+      - name: Build Antigravity plugin bundle and SHA256SUMS
+        shell: python
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          import hashlib
+          import os
+          import zipfile
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          dist = Path("dist")
+          dist.mkdir(parents=True, exist_ok=True)
+          zip_path = dist / f"gemini-app-delegate-antigravity-plugin-{tag}.zip"
+
+          plugin_files = [
+              ("plugin.json", "plugin.json"),
+              ("mcp_config.json", "mcp_config.json"),
+              ("hooks.json", "hooks.json"),
+              ("hooks/quota_fallback.py", "hooks/quota_fallback.py"),
+              ("skills/gemini-app-delegate/SKILL.md", "skills/gemini-app-delegate/SKILL.md"),
+              ("README.md", "README.md"),
+              ("LICENSE", "LICENSE"),
+          ]
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for src_rel, arc_rel in plugin_files:
+                  zf.write(src_rel, arcname=arc_rel)
+
+          sums = []
+          for artifact in sorted(dist.iterdir()):
+              if artifact.is_file() and artifact.name != "SHA256SUMS.txt":
+                  digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+                  sums.append(f"{digest}  {artifact.name}")
+          (dist / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Installation
+
+            **Python / CLI (`uv`):**
+            ```powershell
+            uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git@${{ github.ref_name }}
+            ```
+
+            **Antigravity Plugin Zip:**
+            Download `gemini-app-delegate-antigravity-plugin-${{ github.ref_name }}.zip` below and extract into `~/.gemini/config/plugins/gemini-app-delegate/`.
+
+            **GitHub Packages (npm):**
+            ```powershell
+            npm install -g @eugmars825/gemini-app-delegate-win --registry=https://npm.pkg.github.com
+            ```
+
+  publish-github-package:
+    name: Publish GitHub Packages (npm)
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js for GitHub Packages
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://npm.pkg.github.com"
+          scope: "@eugmars825"
+
+      - name: Dry-run pack check
+        run: npm pack --dry-run
+
+      - name: Publish to GitHub Packages
+        run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,50 @@
+{
+  "name": "@eugmars825/gemini-app-delegate-win",
+  "version": "0.2.0",
+  "description": "Windows & macOS dual-mode CLI, stdio MCP server, and Antigravity plugin/hooks for native Gemini desktop apps (port of monkey-sking/gemini-app-delegate).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eugmars825/gemini-app-delegate-win.git"
+  },
+  "homepage": "https://github.com/eugmars825/gemini-app-delegate-win#readme",
+  "bugs": {
+    "url": "https://github.com/eugmars825/gemini-app-delegate-win/issues"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "bin": {
+    "gemini-app-delegate": "bin/gemini-app-delegate.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "win32",
+    "darwin",
+    "linux"
+  ],
+  "keywords": [
+    "gemini",
+    "windows",
+    "macos",
+    "uia",
+    "mcp",
+    "cli",
+    "antigravity",
+    "cua-driver"
+  ],
+  "files": [
+    "bin/gemini-app-delegate.js",
+    "src/gemini_app_delegate/__init__.py",
+    "src/gemini_app_delegate/cli.py",
+    "hooks/quota_fallback.py",
+    "hooks.json",
+    "plugin.json",
+    "mcp_config.json",
+    "skills/gemini-app-delegate/SKILL.md",
+    "README.md",
+    "LICENSE"
+  ]
+}

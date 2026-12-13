@@ -1,0 +1,18 @@
+{
+  "gemini-app-quota-fallback": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python hooks/quota_fallback.py",
+        "timeout": 180
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hooks/quota_fallback.py",
+        "timeout": 45
+      }
+    ]
+  }
+}

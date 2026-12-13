@@ -391,6 +391,37 @@ class TestQuotaFallbackHook(unittest.TestCase):
                 self.qf.subprocess.run = orig_run  # type: ignore[assignment]
 
 
+class TestPackageManifestsAndNodeShim(unittest.TestCase):
+    def test_manifests_parse_and_versions_match(self):
+        pkg = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
+        plugin = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
+        mcp = json.loads((REPO_ROOT / "mcp_config.json").read_text(encoding="utf-8"))
+        hooks = json.loads((REPO_ROOT / "hooks.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(pkg["version"], gad.__version__)
+        self.assertEqual(plugin["version"], gad.__version__)
+        self.assertEqual(pkg["name"], "@eugmars825/gemini-app-delegate-win")
+        self.assertEqual(pkg["publishConfig"]["registry"], "https://npm.pkg.github.com")
+        self.assertIn("gemini-app-delegate", mcp["mcpServers"])
+        self.assertIn("gemini-app-quota-fallback", hooks)
+
+    def test_node_cli_shim_version(self):
+        import shutil
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node not installed on PATH")
+        proc = subprocess.run(
+            [node_bin, str(REPO_ROOT / "bin" / "gemini-app-delegate.js"), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+            check=True,
+        )
+        self.assertIn(gad.__version__, proc.stdout)
+
+
 class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
     def test_mcp_initialize_and_tools_list(self):
         reqs = [
@@ -421,7 +452,9 @@ class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
         win_user_re = re.compile(r"[A-Za-z]:[/\\]Users[/\\][a-zA-Z0-9._-]+[/\\]")
         email_re = re.compile(r"[a-zA-Z0-9._%+-]+@(?!users\.noreply\.github\.com|example\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
         for path in REPO_ROOT.rglob("*"):
-            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
+            if not path.is_file():
+                continue
+            if any(p in (".git", "__pycache__", "dist", "build", ".venv") or p.endswith(".egg-info") for p in path.parts):
                 continue
             if path == Path(__file__).resolve():
                 continue
