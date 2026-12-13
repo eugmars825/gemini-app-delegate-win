@@ -206,12 +206,14 @@ class TestWindowsPortFeatures(unittest.TestCase):
         try:
             gad.subprocess.run = fake_run  # type: ignore[assignment]
             client = gad.CuaClient(binary="dummy-cua", strict_background=False)
+            client.binary = "dummy-cua"
             res = client.click_token(1, 2, "s1:7")
             self.assertEqual(res["effect"], "confirmed")
             self.assertEqual(calls, ["background", "foreground"])
 
             calls.clear()
             strict_client = gad.CuaClient(binary="dummy-cua", strict_background=True)
+            strict_client.binary = "dummy-cua"
             with self.assertRaises(gad.DelegateError) as ctx:
                 strict_client.click_token(1, 2, "s1:7")
             self.assertEqual(ctx.exception.code, "BACKGROUND_UNAVAILABLE")
