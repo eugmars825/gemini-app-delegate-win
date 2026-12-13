@@ -1,4 +1,4 @@
-# gemini-app-delegate (Windows & macOS)
+# Gemini-app-delegate (Windows & macOS)
 
 **English** | [简体中文](https://github.com/eugmars825/gemini-app-delegate-win/blob/main/docs/README.zh-CN.md)
 
