@@ -1,6 +1,6 @@
 # gemini-app-delegate (Windows & macOS)
 
-**English** | [简体中文 (Upstream)](README.zh-CN.md)
+**English** | [简体中文](https://github.com/eugmars825/gemini-app-delegate-win/blob/main/docs/README.zh-CN.md)
 
 Turn the native **Google Gemini desktop app** — **Windows `Gemini.exe` (Chat/Task dual-mode)** and **macOS `Gemini.app` (Task Mode + Connected Folders)** — into an automated **CLI + Stdio MCP Server + Agent Skill** worker for **Antigravity, Claude Code, Codex, Cursor, OpenCode**, or any shell script.
 
@@ -51,8 +51,8 @@ If you subscribe to **Google AI Pro / Ultra**, your **Gemini App** quota is **se
 
 ```bash
 # Option A: Download & run the all-in-one macOS Release bundle (includes Task Mode + python3 hooks)
-tar -xzf gemini-app-delegate-macos-v0.2.1.tar.gz
-cd gemini-app-delegate-macos-v0.2.1
+tar -xzf gemini-app-delegate-macos-v0.2.2.tar.gz
+cd gemini-app-delegate-macos-v0.2.2
 ./scripts/install-macos.sh --install-cua
 
 # Option B: Direct install via uv + GitHub clone

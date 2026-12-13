@@ -1,6 +1,6 @@
 {
   "name": "@eugmars825/gemini-app-delegate-win",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Windows & macOS dual-mode CLI, stdio MCP server, and Antigravity plugin/hooks for native Gemini desktop apps (port of monkey-sking/gemini-app-delegate).",
   "license": "MIT",
   "repository": {

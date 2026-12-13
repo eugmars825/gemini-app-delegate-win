@@ -454,6 +454,8 @@ class TestPackageManifestsAndNodeShim(unittest.TestCase):
         )
         self.assertTrue((REPO_ROOT / "scripts" / "install-macos.sh").is_file())
         self.assertTrue((REPO_ROOT / "scripts" / "install-windows.ps1").is_file())
+        root_readmes = sorted(p.name for p in REPO_ROOT.glob("README*"))
+        self.assertEqual(root_readmes, ["README.md"])
 
     def test_node_cli_shim_version(self):
         import shutil

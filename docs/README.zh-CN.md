@@ -1,6 +1,8 @@
-# gemini-app-delegate
+# gemini-app-delegate (Windows & macOS · v0.2.2)
 
-[English](README.md) | **简体中文**
+[English](https://github.com/eugmars825/gemini-app-delegate-win#readme) | **简体中文**
+
+> 💡 **Windows & macOS 双平台支持说明**：本项目在 [`monkey-sking/gemini-app-delegate`](https://github.com/monkey-sking/gemini-app-delegate)（macOS 任务模式 + 关联文件夹）基础上，完整移植了 **Windows 10/11 原生 `Gemini.exe`（自动检测 Task Mode / Chat Mode 双模式，支持剪贴板高精度回收 Markdown、UIA 自动弹窗关闭及 Antigravity 额度耗尽自动回退 Hooks）**。完整 Windows 安装与 Hook 命令请参见 [英文主 README](https://github.com/eugmars825/gemini-app-delegate-win#readme)。
 
 把 macOS 原生 **Gemini.app（任务模式 + 关联文件夹）** 变成 **Claude Code、Codex、Antigravity、Cursor、OpenCode** 以及任意脚本的**零抢焦点后台工作节点**——一套代码同时提供 **通用 CLI + Stdio MCP Server + Agent Skill**。
 
