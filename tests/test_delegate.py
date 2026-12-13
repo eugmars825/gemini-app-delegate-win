@@ -144,6 +144,253 @@ class TestMenuParsingAndLock(unittest.TestCase):
         self.assertEqual(order, ["enter:A", "exit:A", "enter:B", "exit:B"])
 
 
+class TestWindowsPortFeatures(unittest.TestCase):
+    def test_windows_drive_and_unc_folder_parsing_and_matching(self):
+        elements = [
+            {"role": "Menu", "element_token": "s1:20"},
+            {"role": "MenuItem", "title": "Projects", "value": r"C:\Projects", "enabled": True, "element_token": "s1:31"},
+            {"role": "MenuItem", "title": "my-app", "value": r"C:\Projects\my-app", "enabled": True, "element_token": "s1:32"},
+            {"role": "MenuItem", "title": "Share", "value": r"\\fileserver\team", "enabled": True, "element_token": "s1:33"},
+        ]
+        items = gad.parse_folder_menu_items(elements)
+        self.assertEqual(len(items), 3)
+        self.assertEqual(items[1]["path"], r"C:\Projects\my-app")
+        self.assertEqual(items[2]["path"], r"\\fileserver\team")
+
+        if gad.IS_WINDOWS:
+            matched = gad.resolve_authorized_folder(Path(r"C:\Projects\my-app\src"), items)
+            self.assertEqual(matched["name"], "my-app")
+
+    def test_electron_top_bar_filtered_out(self):
+        elements = [
+            {"element_index": 0, "role": "Button", "label": "Minimize"},
+            {"element_index": 3, "role": "Document", "label": "Google Gemini", "value": "https://gemini.google.com/u/3/app"},
+            {"element_index": 7, "role": "Button", "label": "Main menu", "parent_index": 3, "element_token": "s1:7"},
+            {"element_index": 33, "role": "Document", "label": "top_bar", "value": "app://bundle/src/top_bar/top_bar.html"},
+            {"element_index": 35, "role": "Button", "label": "Main menu", "parent_index": 33, "element_token": "s1:35"},
+        ]
+        filtered = gad.filter_gemini_web_elements(elements)
+        indices = [e["element_index"] for e in filtered]
+        self.assertIn(7, indices)
+        self.assertNotIn(33, indices)
+        self.assertNotIn(35, indices)
+        btn = gad.find_element(filtered, roles=gad.BUTTON_ROLES, labels=gad.SIDEBAR_TOGGLE_LABELS)
+        self.assertEqual(btn["element_token"], "s1:7")
+
+    def test_window_selection_supports_windows_and_macos_bounds(self):
+        client = gad.CuaClient(binary="dummy-cua")
+        windows = [
+            {"pid": 1, "window_id": 10, "app_name": "Gemini.exe", "bounds": {"x": 0, "y": 0, "width": 80, "height": 40}},
+            {"pid": 1, "window_id": 11, "app_name": "Gemini.exe", "bounds": {"x": 100, "y": 100, "width": 900, "height": 700}},
+            {"pid": 2, "window_id": 12, "app_name": "Gemini.app", "bounds": {"w": 500, "h": 400}},
+        ]
+        pid, wid, _ = client._select_gemini_window(windows)
+        self.assertEqual((pid, wid), (1, 11))
+
+    def test_background_unavailable_escalation_and_strict_mode(self):
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            payload = json.loads(kwargs["input"]) if gad.IS_WINDOWS else json.loads(cmd[-1])
+            calls.append(payload.get("delivery_mode"))
+            if payload.get("delivery_mode") == "background":
+                return subprocess.CompletedProcess(
+                    cmd,
+                    1,
+                    stdout=json.dumps({"code": "background_unavailable", "message": "needs foreground"}),
+                    stderr="",
+                )
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"effect": "confirmed"}), stderr="")
+
+        orig_run = gad.subprocess.run
+        try:
+            gad.subprocess.run = fake_run  # type: ignore[assignment]
+            client = gad.CuaClient(binary="dummy-cua", strict_background=False)
+            res = client.click_token(1, 2, "s1:7")
+            self.assertEqual(res["effect"], "confirmed")
+            self.assertEqual(calls, ["background", "foreground"])
+
+            calls.clear()
+            strict_client = gad.CuaClient(binary="dummy-cua", strict_background=True)
+            with self.assertRaises(gad.DelegateError) as ctx:
+                strict_client.click_token(1, 2, "s1:7")
+            self.assertEqual(ctx.exception.code, "BACKGROUND_UNAVAILABLE")
+            self.assertEqual(calls, ["background"])
+        finally:
+            gad.subprocess.run = orig_run  # type: ignore[assignment]
+
+    def test_build_chat_prompt_inlines_utf8_and_skips_binary(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            txt_file = root / "notes.md"
+            txt_file.write_text("Hello Windows Gemini", encoding="utf-8")
+            bin_file = root / "blob.bin"
+            bin_file.write_bytes(b"\x00\x01\x02\x03binary")
+
+            prompt_text, warnings = gad.build_chat_prompt(
+                job_id="gem-test-1",
+                prompt="Summarize these notes",
+                context_files=[str(txt_file), str(bin_file)],
+                workdir=root,
+                direct_edit=True,
+                lang="en",
+            )
+            self.assertIn("Hello Windows Gemini", prompt_text)
+            self.assertIn("gem-test-1", prompt_text)
+            self.assertEqual(len(warnings), 2)
+            self.assertTrue(any("binary" in w.lower() for w in warnings))
+            self.assertTrue(any("direct" in w.lower() for w in warnings))
+
+
+class TestQuotaFallbackHook(unittest.TestCase):
+    def setUp(self):
+        hooks_dir = REPO_ROOT / "hooks"
+        if str(hooks_dir) not in sys.path:
+            sys.path.insert(0, str(hooks_dir))
+        import quota_fallback  # type: ignore[import-not-found]
+
+        self.qf = quota_fallback
+
+    def _run_hook(self, td: str, payload: dict):
+        orig_plugin_data = os.environ.get("PLUGIN_DATA")
+        os.environ["PLUGIN_DATA"] = td
+        try:
+            return self.qf.dispatch_hook(payload)
+        finally:
+            if orig_plugin_data is None:
+                os.environ.pop("PLUGIN_DATA", None)
+            else:
+                os.environ["PLUGIN_DATA"] = orig_plugin_data
+
+    def test_pre_invocation_passthrough_when_inactive_or_non_zero_invocation(self):
+        with tempfile.TemporaryDirectory() as td:
+            res0 = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "Fix the bug"},
+            )
+            self.assertEqual(res0, {})
+
+            # Enable fallback, then verify invocationNum=1 still passes through as {}
+            self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!gemini on 45"},
+            )
+            res1 = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 1, "lastUserInput": "Fix the bug"},
+            )
+            self.assertEqual(res1, {})
+
+    def test_manual_controls_and_strict_protojson_shape(self):
+        with tempfile.TemporaryDirectory() as td:
+            on_res = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!gemini on 45"},
+            )
+            self.assertEqual(set(on_res.keys()), {"injectSteps", "terminationBehavior"})
+            self.assertEqual(on_res["terminationBehavior"], "terminate")
+            md = on_res["injectSteps"][0]["systemMessage"]["metadata"]["user_markdown"]
+            self.assertIn("45 minutes", md)
+
+            st_res = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!gemini status"},
+            )
+            self.assertEqual(st_res["terminationBehavior"], "terminate")
+            self.assertIn("Active", st_res["injectSteps"][0]["systemMessage"]["metadata"]["user_markdown"])
+
+            off_prompt_res = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!anti Explain this error"},
+            )
+            self.assertEqual(off_prompt_res, {})
+
+            # After `!anti <prompt>`, fallback is disabled so regular prompt passes through
+            after_res = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "Normal prompt"},
+            )
+            self.assertEqual(after_res, {})
+
+            # Bare `!anti` also returns inline confirmation
+            bare_off = self._run_hook(
+                td,
+                {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!anti"},
+            )
+            self.assertEqual(bare_off["terminationBehavior"], "terminate")
+            self.assertIn("Antigravity", bare_off["injectSteps"][0]["systemMessage"]["metadata"]["user_markdown"])
+
+    def test_stop_quota_error_and_gemini_last_recovery(self):
+        with tempfile.TemporaryDirectory() as td:
+            orig_run = self.qf.subprocess.run
+            seen_cmds = []
+
+            def fake_run(cmd, **kwargs):
+                seen_cmds.append(cmd)
+                if "run" in cmd and "--no-wait" in cmd:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        stdout=json.dumps({"job_id": "gem-hook-1", "result_file": str(Path(td) / "res.md")}),
+                        stderr="",
+                    )
+                if "run" in cmd:
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        stdout=json.dumps({"job_id": "gem-hook-2", "result_file": str(Path(td) / "res2.md")}),
+                        stderr="",
+                    )
+                if "wait" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"status": "completed"}), stderr="")
+                if "read" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="Recovered Answer\n", stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            try:
+                self.qf.subprocess.run = fake_run  # type: ignore[assignment]
+                # Non-quota Stop does nothing
+                stop_ok = self._run_hook(
+                    td,
+                    {"hookEventName": "Stop", "terminationReason": "NO_TOOL_CALL", "lastUserInput": "hello"},
+                )
+                self.assertEqual(stop_ok, {})
+                self.assertEqual(seen_cmds, [])
+
+                # 429 quota Stop activates fallback & auto-dispatches --no-wait
+                stop_quota = self._run_hook(
+                    td,
+                    {
+                        "hookEventName": "Stop",
+                        "terminationReason": "ERROR",
+                        "error": "HTTP 429 RESOURCE_EXHAUSTED: quota exceeded",
+                        "conversationId": "conv-1",
+                        "lastUserInput": "Summarize DuckDB WAL",
+                    },
+                )
+                self.assertEqual(stop_quota, {})
+                self.assertEqual(len(seen_cmds), 1)
+                self.assertIn("--no-wait", seen_cmds[0])
+
+                # `!gemini-last` fetches pending job inline and clears pending_job_id
+                last_res = self._run_hook(
+                    td,
+                    {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "!gemini-last"},
+                )
+                self.assertEqual(last_res["terminationBehavior"], "terminate")
+                self.assertIn("Recovered Answer", last_res["injectSteps"][0]["systemMessage"]["metadata"]["user_markdown"])
+
+                # Active sticky fallback intercepts next normal prompt directly
+                next_res = self._run_hook(
+                    td,
+                    {"hookEventName": "PreInvocation", "invocationNum": 0, "lastUserInput": "Next question"},
+                )
+                self.assertEqual(next_res["terminationBehavior"], "terminate")
+                self.assertIn("Recovered Answer", next_res["injectSteps"][0]["systemMessage"]["metadata"]["user_markdown"])
+            finally:
+                self.qf.subprocess.run = orig_run  # type: ignore[assignment]
+
+
 class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
     def test_mcp_initialize_and_tools_list(self):
         reqs = [
@@ -157,6 +404,7 @@ class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
             input=stdin_data,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=10,
             check=True,
             env=env,
@@ -169,7 +417,8 @@ class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
         self.assertIn("gemini_app_folders", tool_names)
 
     def test_no_hardcoded_personal_paths_in_repo(self):
-        user_path_re = re.compile(r"/Users/[a-zA-Z0-9._-]+/")
+        mac_user_re = re.compile(r"/Users/[a-zA-Z0-9._-]+/")
+        win_user_re = re.compile(r"[A-Za-z]:[/\\]Users[/\\][a-zA-Z0-9._-]+[/\\]")
         email_re = re.compile(r"[a-zA-Z0-9._%+-]+@(?!users\.noreply\.github\.com|example\.com)[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
         for path in REPO_ROOT.rglob("*"):
             if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
@@ -177,7 +426,8 @@ class TestMcpProtocolAndRepoHygiene(unittest.TestCase):
             if path == Path(__file__).resolve():
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")
-            self.assertIsNone(user_path_re.search(text), f"Hardcoded macOS user path found in {path}")
+            self.assertIsNone(mac_user_re.search(text), f"Hardcoded macOS user path found in {path}")
+            self.assertIsNone(win_user_re.search(text), f"Hardcoded Windows user path found in {path}")
             self.assertIsNone(email_re.search(text), f"Personal email found in {path}")
 
 

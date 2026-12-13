@@ -1,10 +1,12 @@
-# gemini-app-delegate
+# gemini-app-delegate (Windows & macOS)
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文 (Upstream)](README.zh-CN.md)
 
-Turn macOS native **Gemini.app (Task Mode + Connected Folders)** into a **zero-focus-stealing background worker** for **Claude Code, Codex, Antigravity, Cursor, OpenCode**, or any shell script — via a single **CLI + Stdio MCP Server + Agent Skill**.
+Turn the native **Google Gemini desktop app** — **Windows `Gemini.exe` (Chat/Task dual-mode)** and **macOS `Gemini.app` (Task Mode + Connected Folders)** — into an automated **CLI + Stdio MCP Server + Agent Skill** worker for **Antigravity, Claude Code, Codex, Cursor, OpenCode**, or any shell script.
 
-No OAuth token extraction. No cookie scraping. No private API reverse engineering. Just standard macOS Accessibility (`cua-driver`) + local file handoff through your own official `/Applications/Gemini.app`.
+*(Windows port & Antigravity quota-fallback hooks built on top of [`monkey-sking/gemini-app-delegate`](https://github.com/monkey-sking/gemini-app-delegate).)*
+
+No OAuth token extraction. No cookie scraping. No private API reverse engineering. Just standard OS Accessibility / UI Automation (`cua-driver`) + local handoff files through your own official Gemini desktop app.
 
 ---
 
@@ -12,114 +14,76 @@ No OAuth token extraction. No cookie scraping. No private API reverse engineerin
 
 If you subscribe to **Google AI Pro / Ultra**, your **Gemini App** quota is **separate** from coding-agent quotas (Antigravity, Claude Code, Codex, etc.).
 
-macOS native `Gemini.app` includes **Task Mode** with **Connected Folders** — it can read/write local files, run offline `python3` / `swift` / `git` / `node`, invoke built-in approval-free `google:search` / `google:browse`, and fan out subagents. However, its sandbox **cannot** drive your logged-in browser, run full `xcodebuild`/Simulator, or execute unattended `curl`/`git push`.
-
-Instead of manually copy-pasting prompts back and forth as a human router:
-
-```mermaid
-flowchart LR
-    A["Host Agent\n(Claude Code / Codex /\nAntigravity / Cursor)"] -->|"1. Write task.md + data\ninto workdir"| FS["Local Folder\n(Pre-authorized Connected Folder)"]
-    A -->|"2. Background AX (~6s flock)\nNew Task -> Mount narrowest folder -> Send"| G["macOS Gemini.app\n(Task Mode · Separate Quota)"]
-    G <-->|"3. Read context, run offline tools /\ngoogle:search, write result.md"| FS
-    FS -->|"4. Sentinel detected\nRead result.md & verify/compile/commit"| A
-```
+- **On Windows (`%LOCALAPPDATA%\Google\Gemini\Gemini.exe`)**: Official Windows builds currently ship the Electron chat interface without macOS's Task Mode / Connected Folders yet. `gemini-app-delegate` automatically runs in **Chat Mode**: it auto-launches `Gemini.exe` if needed, opens a fresh conversation (optionally Temporary Chat or a chosen model mode), embeds UTF-8 `--context-file` contents safely into the prompt, waits for generation to finish, and harvests the lossless Markdown answer via the **Copy** button (with filtered UIA fallback) into `result.md` with sentinel tracking. If a future Windows build adds Task Mode + Connected Folders, `gemini-app-delegate` detects and uses it automatically.
+- **On macOS (`/Applications/Gemini.app`)**: Uses **Task Mode + Connected Folders** with least-privilege folder mounting and `delivery_mode="background"` across macOS Spaces.
 
 ---
 
-## What Works vs. What Doesn't (Empirically Verified on macOS)
+## Dual-Mode Comparison
 
-| Capability in `Gemini.app` Task Mode | Status | Details |
-| :--- | :---: | :--- |
-| Read/write files inside Connected Folders | ✅ Supported | Built-in file tools + `bash`; 24h temporary backups |
-| Offline `bash`, `python3`, `git`, `swift`, Homebrew `node` | ✅ Supported | Commands >10s auto-background without being killed |
-| Built-in web search (`google:search`, `google:browse`) & Workspace | ✅ Approval-free | No confirmation prompt; great for deep research |
-| Parallel sub-research fan-out | ✅ Supported | Internal subagent support inside Task Mode |
-| Terminal networking (`curl`, `git push`, `pip`/`npm install`) | ❌ Blocked / prompts | Default offline sandbox; enabling network pops a blocking UI approval card |
-| Logged-in browser automation / host private `~/.local/bin` CLIs | ❌ Sandboxed | `$HOME` is isolated inside Gemini's sandbox directory |
-| Full `xcodebuild` / iOS Simulator / keychain signing | ❌ Limited | CommandLineTools/sandbox restrictions prevent full Xcode pipelines |
-
-**Best split**: Let your host agent handle browser scraping, full builds/tests, and git commits; delegate deep web research, long docs/PRDs, copywriting, offline data/image scripts, and scoped repo drafts to `gemini-app-delegate`.
-
----
-
-## Key Features
-
-- **Zero Focus Stealing & Cross-Space**: Drives `Gemini.app` via `cua-driver` background Accessibility (`delivery_mode="background"`). Works even while you are in another full-screen macOS Space.
-- **Least-Privilege Folder Resolution**: Dynamically reads your pre-authorized Connected Folders and mounts the **deepest** folder matching `--workdir` (e.g. `~/dev/my-app` instead of `~/dev`). Refuses mounting `~` unless `--allow-home` is explicitly passed.
-- **Work Directly in Project Repos (Git-Clean)**: Writes handoff artifacts to `<workdir>/.gemini-handoff/<job-id>/` and adds `.gemini-handoff/` only to `.git/info/exclude` (never mutates tracked `.gitignore`).
-- **Multi-Agent Concurrency Safe**: Holds an exclusive `flock` only for the ~6s UI dispatch phase, then releases immediately so multiple agents can run parallel background `Gemini.app` tasks concurrently.
-- **Zero Python Dependencies**: Pure Python 3.9+ stdlib. Ships both a CLI and a built-in JSON-RPC 2.0 Stdio MCP server (`--mcp`).
-- **Bilingual (EN / ZH)**: Supports English & Simplified Chinese macOS `Gemini.app` UI and auto-matches prompt language.
+| Feature / Flag | Windows `Gemini.exe` (Chat Mode fallback) | macOS / Task Mode (`Task` + `Folders`) |
+| :--- | :---: | :---: |
+| Auto-detection (`--mode auto`) | ✅ Falls back cleanly to `chat` | ✅ Uses `task` + Connected Folders |
+| Auto-launch desktop app if closed | ✅ `cua-driver launch_app` (`--no-auto-launch` to disable) | ✅ Same |
+| `--context-file` handling | ✅ Inlines UTF-8 files (up to 48 KB total; skips binaries) | ✅ Passed via file references inside mounted folders |
+| Temporary chat / model hint | ✅ `--temp-chat`, `--model carbon\|neon\|hydrogen\|auto` | — |
+| Focus policy | Background-first UIA; escalates Chromium text/copy steps to scoped `foreground` (`--strict-background` disables) | 100% `delivery_mode="background"` |
+| Result capture | Clicks **Copy** -> clipboard (UIA text fallback) -> `result.md` | Written by Gemini directly to `result.md` |
+| Cross-process locking | `msvcrt.locking` (`dispatch.lock`) | `fcntl.flock` (`dispatch.lock`) |
 
 ---
 
 ## Prerequisites
 
-1. **Apple Silicon Mac** running **macOS 15+** with native **`/Applications/Gemini.app`** installed and signed into an account with Task Mode enabled.
-2. **Pre-authorize at least one folder once** in `Gemini.app`: open a new conversation → switch to **Task** mode → click **Folders** → **Add new folder...** (e.g. `~/dev` or `~/Downloads`). Once pre-authorized, `gemini-app-delegate` can attach it automatically with zero file-picker popups.
-3. **Install [`cua-driver`](https://github.com/trycua/cua)** (open-source macOS background AX driver) and grant Accessibility permission:
-   ```bash
-   brew install --cask cuadriver
-   # or: curl -fsSL https://cua.ai/driver/install.sh | bash
-   cua-driver permissions grant
-   ```
+### Windows 10 / 11
+1. Native **Google Gemini** desktop app installed (`%LOCALAPPDATA%\Google\Gemini\Gemini.exe`) and signed in.
+2. [`cua-driver`](https://github.com/trycua/cua) installed (via `uv tool install cua-driver` or `irm https://cua.ai/driver/install.ps1 | iex`).
+
+### macOS 15+ (Apple Silicon)
+1. Native `/Applications/Gemini.app` installed and signed in with Task Mode + at least one pre-authorized Connected Folder.
+2. `cua-driver` installed (`brew install --cask cuadriver`) with Accessibility permission (`cua-driver permissions grant`).
 
 ---
 
 ## Installation
 
-```bash
-# With uv (recommended)
-uv tool install git+https://github.com/monkey-sking/gemini-app-delegate.git
-
-# Or with pipx
-pipx install git+https://github.com/monkey-sking/gemini-app-delegate.git
+```powershell
+# Recommended on Windows / macOS with uv
+uv tool install git+https://github.com/eugmars825/gemini-app-delegate-win.git
 
 # Or from a local clone
-git clone https://github.com/monkey-sking/gemini-app-delegate.git
-cd gemini-app-delegate
+git clone https://github.com/eugmars825/gemini-app-delegate-win.git
+cd gemini-app-delegate-win
 uv tool install --editable .
-```
 
-Verify your setup:
-```bash
+# Verify setup
+gemini-app-delegate --version
 gemini-app-delegate doctor
-gemini-app-delegate folders --refresh
 ```
 
 ---
 
-## CLI Quick Start
+## CLI Quick Start (Windows PowerShell)
 
-```bash
-# 1. Read-only analysis inside a project folder (auto-mounts narrowest authorized folder)
-gemini-app-delegate run \
-  --workdir ~/dev/my-app \
-  --context-file ~/dev/my-app/README.md \
-  --prompt "Audit the architecture and propose a minimal refactor plan" \
+```powershell
+# 1. Verify cua-driver + Gemini.exe window
+gemini-app-delegate doctor
+
+# 2. Quick Temporary Chat smoke test
+gemini-app-delegate run --temp-chat --prompt "Summarize key differences between DuckDB and SQLite WAL"
+
+# 3. Audit local context files inside a project directory (git-clean .git/info/exclude)
+gemini-app-delegate run `
+  --workdir D:\projects\my-app `
+  --context-file D:\projects\my-app\README.md `
+  --prompt "Audit the architecture and propose a minimal refactor plan" `
   --no-wait
 
-# 2. Allow direct edits inside the project folder
-gemini-app-delegate run \
-  --workdir ~/dev/my-app \
-  --direct \
-  --prompt "Refactor docs/ according to the new API spec and list all changed files" \
-  --no-wait
+# 4. Select a specific model hint and keep output as JSON
+gemini-app-delegate run --mode chat --model carbon --temp-chat --prompt "Review this API design"
 
-# 3. Standalone research (auto-picks a safe default handoff dir)
-gemini-app-delegate run \
-  --prompt "Compare the top 5 local-first sync engines in 2026 with primary-source URLs" \
-  --no-wait
-
-# 4. Multi-folder task (e.g. project repo + Downloads)
-gemini-app-delegate run \
-  --workdir ~/dev/my-app \
-  --folder ~/Downloads \
-  --prompt "Analyze ~/Downloads/export.csv and generate SVG charts into ~/Downloads/out/" \
-  --no-wait
-
-# 5. Check status, wait, or read result (lock-free)
-gemini-app-delegate status <job_id>
+# 5. Check status, wait, or read harvested Markdown (lock-free read)
+gemini-app-delegate status <job_id> --check-ui
 gemini-app-delegate wait <job_id> --timeout 600
 gemini-app-delegate read <job_id>
 gemini-app-delegate jobs
@@ -127,11 +91,10 @@ gemini-app-delegate jobs
 
 ---
 
-## MCP Integration (Claude Code / Codex / Antigravity / Cursor)
+## MCP Integration (Antigravity / Claude Code / Codex / Cursor)
 
-`gemini-app-delegate --mcp` exposes 7 MCP tools: `gemini_app_doctor`, `gemini_app_folders`, `gemini_app_delegate`, `gemini_app_status`, `gemini_app_wait`, `gemini_app_read_result`, and `gemini_app_jobs`.
-
-Add to your MCP config (`claude_desktop_config.json`, `.mcp.json`, `~/.codex/config.toml`, Cursor MCP settings, or Antigravity `mcp_config.json`):
+`gemini-app-delegate --mcp` exposes 7 stdio JSON-RPC tools:
+`gemini_app_doctor`, `gemini_app_folders`, `gemini_app_delegate`, `gemini_app_status`, `gemini_app_wait`, `gemini_app_read_result`, and `gemini_app_jobs`.
 
 ```json
 {
@@ -144,15 +107,25 @@ Add to your MCP config (`claude_desktop_config.json`, `.mcp.json`, `~/.codex/con
 }
 ```
 
-You can also install the bundled Agent Skill from [`skills/gemini-app-delegate/SKILL.md`](skills/gemini-app-delegate/SKILL.md) so your agents automatically know when to delegate vs. execute locally.
+Or use the bundled Antigravity plugin (`plugin.json`, `mcp_config.json`, `hooks.json`, `skills/gemini-app-delegate/SKILL.md`).
 
 ---
 
-## Caveats & Responsible Use
+## Automatic Quota Fallback Hook (Antigravity Plugin)
 
-- **Single-window behavior**: `Gemini.app` has one main window. Dispatching a background task switches that window to a new Task conversation (without stealing system focus from your active app). If you want complete visual isolation while browsing `Gemini.app` simultaneously, consider placing `Gemini.app` on a `cua-driver` virtual `agent_display`.
-- **English UI note**: Multilingual identifiers and labels are included; if Google changes UI strings in a future `Gemini.app` update, open an issue with `cua-driver call get_window_state` element labels and we'll update the matchers.
-- **Disclaimer**: This is an unofficial local macOS Accessibility bridge intended for personal single-user productivity with your own installed `Gemini.app`. It never extracts OAuth tokens, scrapes cookies, or bypasses sandboxes. Please respect Google's Terms of Service and avoid abusive high-frequency automation.
+When installed as an Antigravity plugin with `hooks.json`, `hooks/quota_fallback.py` monitors `Stop` and `PreInvocation`:
+
+1. **Auto-Fallback on Quota Hit**: If an Antigravity turn stops with a quota / rate-limit / `429` / `RESOURCE_EXHAUSTED` / `MAX_TOKEN_BUDGET_EXCEEDED` error, `Stop` activates a 30-minute fallback window (`GEMINI_FALLBACK_MINUTES`) and queues your failed prompt to `Gemini.exe`.
+2. **Inline Chat Answers**: While fallback is active (or whenever you prefix a prompt with `!gemini `), `PreInvocation` routes the message straight to `Gemini.exe`, renders the Markdown reply inline inside Antigravity chat, and terminates the turn before hitting Antigravity's model (0 Antigravity quota spent).
+
+| Chat Command | Behavior |
+| :--- | :--- |
+| `!gemini <prompt>` | Send one prompt to `Gemini.exe` and display reply inline |
+| `!gemini-temp <prompt>` | Send one prompt in Temporary Chat and display reply inline |
+| `!gemini on [minutes]` | Manually turn on sticky fallback mode (default 30 min) |
+| `!gemini status` | Check remaining fallback time and pending auto-dispatched job |
+| `!gemini-last` | Fetch the reply from the turn that first hit the quota limit |
+| `!anti` / `!anti <prompt>` | Turn off fallback mode and switch back to Antigravity |
 
 ## License
 

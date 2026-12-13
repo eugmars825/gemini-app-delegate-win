@@ -4,18 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gemini-app-delegate"
-version = "0.1.0"
-description = "Zero-focus-stealing CLI & MCP bridge to delegate tasks from any AI coding agent to macOS native Gemini.app (Task Mode)"
+version = "0.2.0"
+description = "Cross-platform CLI & MCP bridge to delegate tasks from any AI coding agent to macOS Gemini.app (Task Mode) and Windows Gemini.exe (Task/Chat dual-mode)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
-authors = [{ name = "monkey-sking" }]
-keywords = ["gemini", "macos", "mcp", "cli", "ai-agent", "automation", "accessibility", "claude-code", "codex", "antigravity"]
+authors = [{ name = "monkey-sking" }, { name = "eugmars825" }]
+keywords = ["gemini", "windows", "macos", "uia", "mcp", "cli", "ai-agent", "automation", "accessibility", "claude-code", "codex", "antigravity"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
     "Intended Audience :: Developers",
     "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -27,9 +29,9 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/monkey-sking/gemini-app-delegate"
-Repository = "https://github.com/monkey-sking/gemini-app-delegate"
-Issues = "https://github.com/monkey-sking/gemini-app-delegate/issues"
+Homepage = "https://github.com/eugmars825/gemini-app-delegate-win"
+Repository = "https://github.com/eugmars825/gemini-app-delegate-win"
+Issues = "https://github.com/eugmars825/gemini-app-delegate-win/issues"
 
 [project.scripts]
 gemini-app-delegate = "gemini_app_delegate.cli:main"

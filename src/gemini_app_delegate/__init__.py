@@ -1,3 +1,3 @@
-"""Universal CLI & MCP bridge for macOS native Gemini.app (Task Mode)."""
+"""Universal CLI & MCP bridge for macOS and Windows native Gemini desktop apps."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
