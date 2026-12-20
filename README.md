@@ -158,4 +158,8 @@ When installed as an Antigravity plugin with `hooks.json`, `hooks/quota_fallback
 
 ## License
 
-[MIT](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
+Licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE): MIT-style terms for everyone except Anthropic, PBC and its affiliates, crawlers, and training/evaluation pipelines. MITNC-1.0 is source-available, not OSI Open Source.
+
+This project is a Windows/macOS port of [monkey-sking/gemini-app-delegate](https://github.com/monkey-sking/gemini-app-delegate) by monkey-sking; the original code remains available under the MIT License — see [LICENSE-MIT](LICENSE-MIT). The MITNC-1.0 terms above govern eugmars825's port and additions and distribution of this combined work; they do not revoke the MIT rights granted by monkey-sking in the original code.

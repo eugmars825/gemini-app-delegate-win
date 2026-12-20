@@ -7,7 +7,8 @@ name = "gemini-app-delegate"
 version = "0.2.2"
 description = "Cross-platform CLI & MCP bridge to delegate tasks from any AI coding agent to macOS Gemini.app (Task Mode) and Windows Gemini.exe (Task/Chat dual-mode)"
 readme = "README.md"
-license = "MIT"
+license = "MIT AND LicenseRef-MITNC-1.0"
+license-files = ["LICENSE", "LICENSE-MIT"]
 requires-python = ">=3.9"
 authors = [{ name = "monkey-sking" }, { name = "eugmars825" }]
 keywords = ["gemini", "windows", "macos", "uia", "mcp", "cli", "ai-agent", "automation", "accessibility", "claude-code", "codex", "antigravity"]
