@@ -30,7 +30,10 @@
   --text-muted: #96AEB0;
   --border-subtle: rgba(255, 255, 255, 0.14);
   --border-strong: rgba(255, 255, 255, 0.24);
+  --border-crosshair: rgba(255, 255, 255, 0.34);
+  --border-bracket: rgba(240, 243, 238, 0.52);
   --border-control: #6B878F;
+  --curtain-shadow: 0 -28px 64px color-mix(in srgb, var(--jg-silhouette) 48%, transparent);
   --action-primary: #FFD27A;
   --action-primary-hover: #FFE0A0;
   --action-primary-active: #FFC766;
@@ -43,7 +46,9 @@
   --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
 
   --radius-slat: 0px;
+  --radius-sharp: 0px;
   --radius-now-marker: 3px;
+  --radius-frame: 4px;
   --radius-icon-nav: 10px;
   --radius-control-inner: 12px;
   --radius-control: 16px;
@@ -69,7 +74,10 @@
   --text-muted: #3B555D;
   --border-subtle: rgba(16, 36, 44, 0.14);
   --border-strong: rgba(16, 36, 44, 0.26);
+  --border-crosshair: rgba(16, 36, 44, 0.34);
+  --border-bracket: rgba(16, 36, 44, 0.48);
   --border-control: #5A727A;
+  --curtain-shadow: 0 -20px 48px color-mix(in srgb, var(--jg-ink) 14%, transparent);
   --action-primary: #10242C;
   --action-primary-hover: #1C363D;
   --action-primary-active: #081619;

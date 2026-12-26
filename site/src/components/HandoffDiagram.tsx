@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { JG_COLORS, JG_DAY_RAMP, JG_SPRING, mixHex } from "../theme/jalousieGloam";
+import { RulerTrack } from "./EditorialChrome";
 
 const RECOMMENDED_ANGLE = 38;
 const MIN_ANGLE = 0;
@@ -72,6 +73,7 @@ function getFinding(angle: number): { heading: string; note: string } {
 export function HandoffDiagram() {
   const runwayRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
+  const needleRef = useRef<HTMLSpanElement>(null);
   const resetRafRef = useRef<number | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const currentProgRef = useRef(1);
@@ -84,8 +86,12 @@ export function HandoffDiagram() {
   const applyProgress = useCallback((p: number) => {
     const clamped = clamp01(p);
     setScrollProg(clamped);
+    const pct = `${(clamped * 100).toFixed(2)}%`;
     if (progressBarRef.current) {
-      progressBarRef.current.style.width = `${(clamped * 100).toFixed(2)}%`;
+      progressBarRef.current.style.width = pct;
+    }
+    if (needleRef.current) {
+      needleRef.current.style.left = pct;
     }
     if (!manualOverrideRef.current) {
       const nextAngle = angleFromProgress(clamped);
@@ -228,10 +234,11 @@ export function HandoffDiagram() {
         <div className="handoff-inner">
           <div className="handoff-header-row">
             <div className="section-head handoff-head">
+              <span className="ed-kicker">[ 03 / BRIDGE ]</span>
               <h3 className="handoff-heading">Handoff bridge</h3>
-              <p className="section-desc">
-                Scroll to step through the four-stage bridge and louvre tilt.
-              </p>
+              <span className="handoff-telemetry tabular-nums">
+                Angle {angle}° · Stage 0{activeStep + 1} / 0{NODES.length}
+              </span>
             </div>
             <div className="screenshot-nav-bar">
               <div className="tab-track tab-track-grid-4" role="tablist" aria-label="Handoff pipeline steps">
@@ -499,16 +506,12 @@ export function HandoffDiagram() {
             </button>
           </div>
 
-          <div className="shot-progress-track" aria-hidden="true">
-            <div
-              ref={progressBarRef}
-              className="shot-progress-fill"
-              data-handoff-progress
-              style={{ width: `${(scrollProg * 100).toFixed(2)}%` }}
-            />
-            <span className="shot-progress-tick" style={{ left: "33.33%" }} />
-            <span className="shot-progress-tick" style={{ left: "66.66%" }} />
-          </div>
+          <RulerTrack
+            fillRef={progressBarRef}
+            needleRef={needleRef}
+            initialPct={scrollProg * 100}
+            dataAttr="handoff"
+          />
         </div>
       </div>
     </div>

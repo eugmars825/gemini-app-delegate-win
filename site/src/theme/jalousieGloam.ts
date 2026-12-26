@@ -54,7 +54,9 @@ export const JG_DAY_RAMP = [
 
 export const JG_RADII = {
   slat: 0,
+  sharp: 0,
   nowMarker: 3,
+  frame: 4,
   iconNav: 10,
   iconHero: 20,
   tile: 20,

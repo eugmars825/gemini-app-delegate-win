@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { JG_SPRING } from "../theme/jalousieGloam";
+import { BracketCorners, RulerTrack } from "./EditorialChrome";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ExpandIcon } from "./Icons";
 
 export interface ShotItem {
@@ -76,6 +77,7 @@ export function ScreenshotShowcase() {
   const trackRef = useRef<HTMLDivElement>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const progressBarRef = useRef<HTMLDivElement>(null);
+  const needleRef = useRef<HTMLSpanElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -99,8 +101,12 @@ export function ScreenshotShowcase() {
       el.style.transform = `scale(${scale.toFixed(4)})`;
       el.style.opacity = opacity.toFixed(4);
     });
+    const pct = `${(Math.max(0, Math.min(1, progressRatio)) * 100).toFixed(2)}%`;
     if (progressBarRef.current) {
-      progressBarRef.current.style.width = `${(Math.max(0, Math.min(1, progressRatio)) * 100).toFixed(2)}%`;
+      progressBarRef.current.style.width = pct;
+    }
+    if (needleRef.current) {
+      needleRef.current.style.left = pct;
     }
   }, []);
 
@@ -265,10 +271,8 @@ export function ScreenshotShowcase() {
           <div className="f2-container showcase-inner">
             <div className="showcase-header-row">
               <div className="section-head showcase-head">
+                <span className="ed-kicker">[ 01 / SCREENS ]</span>
                 <h2 className="section-title">Product screenshots</h2>
-                <p className="section-desc">
-                  Scroll to glide through four views, or jump by chapter.
-                </p>
               </div>
               <div className="screenshot-nav-bar">
                 <div className="tab-track tab-track-grid-4" role="tablist" aria-label="Screenshot chapters">
@@ -328,6 +332,12 @@ export function ScreenshotShowcase() {
                             loading={idx === 0 ? undefined : "lazy"}
                             className="shot-stage-img"
                           />
+                          {isActive && (
+                            <span className="shot-hover-badge" aria-hidden="true">
+                              <BracketCorners />
+                              <span>Inspect detail</span>
+                            </span>
+                          )}
                         </button>
                       </div>
                     </div>
@@ -358,41 +368,40 @@ export function ScreenshotShowcase() {
               <div className="shot-stage-actions">
                 <button
                   type="button"
-                  className="ctrl-btn capsule-btn shot-step-btn"
+                  className="bracket-btn bracket-icon-btn"
                   aria-label="Previous screenshot"
                   onClick={() => scrollToChapter((activeIndex - 1 + SHOTS.length) % SHOTS.length)}
                 >
+                  <BracketCorners />
                   <ChevronLeftIcon size={18} />
                 </button>
                 <button
                   type="button"
-                  className="ctrl-btn capsule-btn shot-step-btn"
+                  className="bracket-btn bracket-icon-btn"
                   aria-label="Next screenshot"
                   onClick={() => scrollToChapter((activeIndex + 1) % SHOTS.length)}
                 >
+                  <BracketCorners />
                   <ChevronRightIcon size={18} />
                 </button>
                 <button
                   type="button"
-                  className="btn-secondary capsule-btn"
+                  className="bracket-btn"
                   onClick={(e) => openLightbox(activeIndex, e.currentTarget)}
                 >
+                  <BracketCorners />
                   <ExpandIcon size={16} />
                   <span>Inspect Full Size</span>
                 </button>
               </div>
             </div>
 
-            <div className="shot-progress-track" aria-hidden="true">
-              <div
-                ref={progressBarRef}
-                className="shot-progress-fill"
-                data-showcase-progress
-                style={{ width: `${(activeIndex / MAX_SLIDE_INDEX) * 100}%` }}
-              />
-              <span className="shot-progress-tick" style={{ left: "33.33%" }} />
-              <span className="shot-progress-tick" style={{ left: "66.66%" }} />
-            </div>
+            <RulerTrack
+              fillRef={progressBarRef}
+              needleRef={needleRef}
+              initialPct={(activeIndex / MAX_SLIDE_INDEX) * 100}
+              dataAttr="showcase"
+            />
           </div>
         </div>
       </div>
@@ -428,10 +437,11 @@ export function ScreenshotShowcase() {
                 <button
                   ref={closeBtnRef}
                   type="button"
-                  className="ctrl-btn lightbox-close"
+                  className="bracket-btn bracket-icon-btn lightbox-close"
                   aria-label="Close full-size screenshot dialog"
                   onClick={closeLightbox}
                 >
+                  <BracketCorners />
                   <CloseIcon size={20} />
                 </button>
               </div>
@@ -447,14 +457,16 @@ export function ScreenshotShowcase() {
               </div>
 
               <div className="lightbox-foot">
-                <button type="button" className="ctrl-btn capsule-btn" onClick={() => stepShot(-1)}>
+                <button type="button" className="bracket-btn" onClick={() => stepShot(-1)}>
+                  <BracketCorners />
                   <ChevronLeftIcon size={18} />
                   <span>Previous</span>
                 </button>
                 <span className="lightbox-counter tabular-nums">
                   {activeIndex + 1} / {SHOTS.length}
                 </span>
-                <button type="button" className="ctrl-btn capsule-btn" onClick={() => stepShot(1)}>
+                <button type="button" className="bracket-btn" onClick={() => stepShot(1)}>
+                  <BracketCorners />
                   <span>Next</span>
                   <ChevronRightIcon size={18} />
                 </button>
