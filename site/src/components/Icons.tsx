@@ -17,6 +17,23 @@ export function MoonIcon({ size = 18 }: IconProps) {
   );
 }
 
+export function PlayIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 5.5 18.5 12 7 18.5Z" />
+    </svg>
+  );
+}
+
+export function PauseIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="6.5" y="5" width="3.8" height="14" rx="1" />
+      <rect x="13.7" y="5" width="3.8" height="14" rx="1" />
+    </svg>
+  );
+}
+
 export function CopyIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">

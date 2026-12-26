@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   JG_COLORS,
   JG_DAY_RAMP,
@@ -8,6 +8,7 @@ import {
   getSlatGradient,
   mixHex,
 } from "../theme/jalousieGloam";
+import { PauseIcon, PlayIcon } from "./Icons";
 
 const MIN_SLOT = 4;
 const MAX_SLOT = 27;
@@ -15,6 +16,7 @@ const DEFAULT_SLOT = 19;
 const START_MINUTES = 5 * 60;
 const STEP_MINUTES = 30;
 const SLAT_PITCH = 11.5;
+const AUTO_STEP_MS = 1350;
 
 const SLAT_EVENTS: Record<number, string> = {
   5: "Doctor",
@@ -48,8 +50,52 @@ function getSlotStatus(index: number): { status: string; detail: string } {
 
 export function BlindStage() {
   const [slotIndex, setSlotIndex] = useState(DEFAULT_SLOT);
-  const dragRef = useRef<{ active: boolean; pointerId: number }>({ active: false, pointerId: -1 });
+  const [paused, setPaused] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  const [dragging, setDragging] = useState(false);
+
+  const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ active: boolean; pointerId: number }>({ active: false, pointerId: -1 });
+  const dirRef = useRef<1 | -1>(1);
+  const inViewRef = useRef(true);
+  const hoveredRef = useRef(false);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        inViewRef.current = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => {
+      if (!inViewRef.current || document.hidden || hoveredRef.current || focusedRef.current) {
+        return;
+      }
+      setSlotIndex((prev) => {
+        let next = prev + dirRef.current;
+        if (next >= MAX_SLOT) {
+          next = MAX_SLOT;
+          dirRef.current = -1;
+        } else if (next <= MIN_SLOT) {
+          next = MIN_SLOT;
+          dirRef.current = 1;
+        }
+        return next;
+      });
+    }, AUTO_STEP_MS);
+    return () => window.clearInterval(timer);
+  }, [paused]);
 
   const clamped = Math.max(MIN_SLOT, Math.min(MAX_SLOT, slotIndex));
   const activeHex = JG_DAY_RAMP[clamped];
@@ -77,6 +123,8 @@ export function BlindStage() {
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
+    setPaused(true);
+    setDragging(true);
     dragRef.current = { active: true, pointerId: e.pointerId };
     e.currentTarget.setPointerCapture(e.pointerId);
     updateFromClientY(e.clientY);
@@ -90,9 +138,15 @@ export function BlindStage() {
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragRef.current.pointerId !== e.pointerId) return;
     dragRef.current = { active: false, pointerId: -1 };
+    setDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+  };
+
+  const handleRangeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setPaused(true);
+    setSlotIndex(Number(e.target.value));
   };
 
   const renderSlat = (index: number) => {
@@ -145,10 +199,21 @@ export function BlindStage() {
   }
 
   return (
-    <div className="blind-component">
+    <div
+      ref={rootRef}
+      className="blind-component"
+      onMouseEnter={() => { hoveredRef.current = true; }}
+      onMouseLeave={() => { hoveredRef.current = false; }}
+      onFocus={() => { focusedRef.current = true; }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          focusedRef.current = false;
+        }
+      }}
+    >
       <div
         ref={stageRef}
-        className="blind-frame"
+        className={`blind-frame${dragging ? " is-dragging" : ""}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -218,13 +283,23 @@ export function BlindStage() {
           max={MAX_SLOT}
           step={1}
           value={clamped}
-          onChange={(e) => setSlotIndex(Number(e.target.value))}
+          onChange={handleRangeChange}
           className="jg-range blind-range"
           aria-label="Scrub half-hour day window"
           aria-valuetext={`${clockText}, ${status}`}
           data-blind-scrubber
         />
         <span className="blind-scrubber-readout tabular-nums">{clockText}</span>
+        <button
+          type="button"
+          className="ctrl-btn capsule-btn blind-toggle-btn"
+          data-blind-toggle
+          aria-pressed={paused}
+          aria-label={paused ? "Resume automatic blind motion" : "Pause automatic blind motion"}
+          onClick={() => setPaused((p) => !p)}
+        >
+          {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+        </button>
       </div>
     </div>
   );

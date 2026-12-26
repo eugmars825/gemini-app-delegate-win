@@ -5,60 +5,57 @@ import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, ExpandIcon } from "./Icon
 
 export interface ShotItem {
   id: string;
+  step: string;
   tabLabel: string;
   title: string;
   status: string;
   caption: string;
   src: string;
   alt: string;
-  tall?: boolean;
 }
 
 const SHOTS: ShotItem[] = [
   {
     id: "doctor",
-    tabLabel: "CLI Doctor",
+    step: "01",
+    tabLabel: "01 CLI Doctor",
     title: "CLI Doctor",
     status: "Active check",
     caption: "Environment check, Gemini.exe window binding, and example job status output.",
     src: "./media/01-cli-doctor.png",
     alt: "Rounded screenshot of gemini-app-delegate doctor verifying cua-driver and Windows Chat Mode",
-    tall: true,
   },
   {
     id: "fallback",
-    tabLabel: "Quota Fallback",
+    step: "02",
+    tabLabel: "02 Quota Fallback",
     title: "Quota Fallback",
     status: "30-minute window",
     caption: "Inline Antigravity chat commands during an active 30-minute quota fallback window.",
     src: "./media/02-quota-fallback.png",
     alt: "Rounded screenshot showing Antigravity quota fallback hook commands and inline reply flow",
-    tall: false,
   },
   {
     id: "mcp",
-    tabLabel: "Dual-Mode MCP",
+    step: "03",
+    tabLabel: "03 Dual-Mode MCP",
     title: "Dual-Mode MCP",
     status: "7 stdio tools",
     caption: "Windows Chat Mode, macOS Task Mode, and the 7 stdio JSON-RPC MCP tools side by side.",
     src: "./media/03-dual-mode-mcp.png",
     alt: "Rounded screenshot comparing Windows Chat Mode and macOS Task Mode with 7 stdio MCP tools",
-    tall: false,
   },
   {
     id: "release",
-    tabLabel: "Release v0.2.2",
+    step: "04",
+    tabLabel: "04 Release v0.2.2",
     title: "Release v0.2.2",
     status: "Verified v0.2.2",
     caption: "Checksums, GitHub Packages npm install command, and Windows and macOS release bundles.",
     src: "./media/04-release-install.png",
     alt: "Rounded screenshot of verified v0.2.2 release archives and install commands",
-    tall: true,
   },
 ];
-
-const LEFT_COLUMN = [SHOTS[0], SHOTS[2]];
-const RIGHT_COLUMN = [SHOTS[1], SHOTS[3]];
 
 export function ScreenshotShowcase() {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -69,7 +66,8 @@ export function ScreenshotShowcase() {
 
   const active = SHOTS[activeIndex];
 
-  const openLightbox = useCallback((trigger?: HTMLButtonElement | null) => {
+  const openLightbox = useCallback((index: number, trigger?: HTMLButtonElement | null) => {
+    setActiveIndex(index);
     if (trigger) openerRef.current = trigger;
     setLightboxOpen(true);
   }, []);
@@ -83,6 +81,37 @@ export function ScreenshotShowcase() {
 
   const stepShot = useCallback((delta: number) => {
     setActiveIndex((idx) => (idx + delta + SHOTS.length) % SHOTS.length);
+  }, []);
+
+  const jumpToShot = useCallback((idx: number) => {
+    setActiveIndex(idx);
+    const target = document.getElementById(`shot-page-${SHOTS[idx].id}`);
+    if (!target) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const elements = SHOTS.map((s) => document.getElementById(`shot-page-${s.id}`)).filter(
+      (el): el is HTMLElement => el !== null
+    );
+    if (elements.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        const topId = visible[0]?.target.id;
+        if (!topId) return;
+        const idx = SHOTS.findIndex((s) => `shot-page-${s.id}` === topId);
+        if (idx >= 0) setActiveIndex(idx);
+      },
+      { rootMargin: "-30% 0px -45% 0px", threshold: [0.05, 0.25, 0.5] }
+    );
+    elements.forEach((el) => io.observe(el));
+    return () => io.disconnect();
   }, []);
 
   useEffect(() => {
@@ -133,110 +162,94 @@ export function ScreenshotShowcase() {
     };
   }, [lightboxOpen, closeLightbox, stepShot]);
 
-  const renderTile = (shot: ShotItem) => {
-    const idx = SHOTS.findIndex((s) => s.id === shot.id);
-    const isActive = idx === activeIndex;
-    return (
-      <button
-        key={shot.id}
-        type="button"
-        className={`shot-tile${shot.tall ? " shot-tile-tall" : " shot-tile-compact"}${isActive ? " is-active" : ""}`}
-        aria-pressed={isActive}
-        onClick={() => setActiveIndex(idx)}
-      >
-        <div className="shot-tile-media">
-          <img
-            src={shot.src}
-            alt={shot.alt}
-            width={1200}
-            height={750}
-            loading="lazy"
-            className="shot-tile-img"
-          />
-        </div>
-        <div className="shot-tile-meta">
-          <span className="shot-tile-title">{shot.title}</span>
-          <span className={`shot-tile-status${isActive ? " is-live" : ""}`}>{shot.status}</span>
-        </div>
-      </button>
-    );
-  };
-
   return (
     <section id="screenshots" className="band band-alt">
       <div className="f2-container">
         <div className="section-head">
           <h2 className="section-title">Product screenshots</h2>
           <p className="section-desc">
-            Four views of the Windows and macOS desktop bridge. Only the selected tile casts the sunlit highlight.
+            Four full-width views of the Windows and macOS desktop bridge. Scroll through each page or jump using the tabs below.
           </p>
         </div>
 
-        <div className="tab-track" role="tablist" aria-label="Screenshot views">
-          {SHOTS.map((shot, idx) => (
-            <button
-              key={shot.id}
-              type="button"
-              role="tab"
-              aria-selected={activeIndex === idx}
-              className="tab-btn"
-              onClick={() => setActiveIndex(idx)}
-            >
-              {activeIndex === idx && (
-                <motion.span layoutId="gad-shot-pill" className="tab-pill" transition={JG_SPRING} />
-              )}
-              <span className="tab-label">{shot.tabLabel}</span>
-            </button>
-          ))}
+        <div className="screenshot-nav-bar">
+          <div className="tab-track" role="tablist" aria-label="Screenshot pages">
+            {SHOTS.map((shot, idx) => (
+              <button
+                key={shot.id}
+                type="button"
+                role="tab"
+                aria-selected={activeIndex === idx}
+                className="tab-btn"
+                onClick={() => jumpToShot(idx)}
+              >
+                {activeIndex === idx && (
+                  <motion.span layoutId="gad-shot-pill" className="tab-pill" transition={JG_SPRING} />
+                )}
+                <span className="tab-label">{shot.tabLabel}</span>
+              </button>
+            ))}
+          </div>
+          <span className="shot-nav-counter tabular-nums">
+            {active.step} / 0{SHOTS.length}
+          </span>
         </div>
 
-        <div className="showcase-layout">
-          <div className="showcase-stage">
-            <button
-              ref={openerRef}
-              type="button"
-              data-open-lightbox
-              className="showcase-media-btn"
-              aria-label={`Inspect ${active.title} full size`}
-              onClick={(e) => openLightbox(e.currentTarget)}
-            >
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={active.id}
-                  src={active.src}
-                  alt={active.alt}
-                  width={1200}
-                  height={750}
-                  fetchPriority={activeIndex === 0 ? "high" : "auto"}
-                  className="showcase-img"
-                  initial={{ opacity: 0, filter: "blur(6px)", scale: 0.992 }}
-                  animate={{ opacity: 1, filter: "blur(0px)", scale: 1 }}
-                  exit={{ opacity: 0, filter: "blur(4px)", scale: 0.992 }}
-                  transition={{ duration: 0.24, ease: "easeOut" }}
-                />
-              </AnimatePresence>
-            </button>
-
-            <div className="showcase-caption-bar">
-              <div>
-                <div className="showcase-title">{active.title}</div>
-                <p className="showcase-caption">{active.caption}</p>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary capsule-btn"
-                onClick={() => openLightbox(openerRef.current)}
+        <div className="shot-pages-stack">
+          {SHOTS.map((shot, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <motion.article
+                key={shot.id}
+                id={`shot-page-${shot.id}`}
+                className={`shot-page${isActive ? " is-active" : ""}`}
+                initial={{ opacity: 0, y: 24, filter: "blur(5px)" }}
+                whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                animate={isActive ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined}
+                viewport={{ once: true, amount: 0.16 }}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               >
-                <ExpandIcon size={16} />
-                <span>Inspect Full Size</span>
-              </button>
-            </div>
-          </div>
+                <div className="shot-page-frame">
+                  <button
+                    type="button"
+                    {...(idx === 0 ? { "data-open-lightbox": "" } : {})}
+                    data-open-lightbox-page={shot.id}
+                    className="shot-page-media-btn"
+                    aria-label={`Inspect ${shot.title} full size`}
+                    onClick={(e) => openLightbox(idx, e.currentTarget)}
+                  >
+                    <img
+                      src={shot.src}
+                      alt={shot.alt}
+                      width={1200}
+                      height={750}
+                      fetchPriority={idx === 0 ? "high" : undefined}
+                      loading={idx === 0 ? undefined : "lazy"}
+                      className="shot-page-img"
+                    />
+                  </button>
+                </div>
 
-          <div className="shot-stagger-grid" aria-label="All screenshot previews">
-            <div className="shot-col">{LEFT_COLUMN.map(renderTile)}</div>
-            <div className="shot-col shot-col-offset">{RIGHT_COLUMN.map(renderTile)}</div>
-          </div>
+                <div className="shot-page-foot">
+                  <div className="shot-page-copy">
+                    <span className={`shot-page-step tabular-nums${isActive ? " is-live" : ""}`}>
+                      {shot.step} / 0{SHOTS.length} · {shot.status}
+                    </span>
+                    <h3 className="shot-page-title">{shot.title}</h3>
+                    <p className="shot-page-caption">{shot.caption}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary capsule-btn"
+                    onClick={(e) => openLightbox(idx, e.currentTarget)}
+                  >
+                    <ExpandIcon size={16} />
+                    <span>Inspect Full Size</span>
+                  </button>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
       </div>
 
