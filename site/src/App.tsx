@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BlindStage } from "./components/BlindStage";
+import { BlindStage, type BlindState } from "./components/BlindStage";
 import { HandoffDiagram } from "./components/HandoffDiagram";
 import {
   CheckIcon,
@@ -150,6 +150,12 @@ export function App() {
   const [noWait, setNoWait] = useState(false);
   const [installKey, setInstallKey] = useState<keyof typeof INSTALL_TABS>("win");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [blindState, setBlindState] = useState<BlindState>({
+    slotIndex: 9,
+    clockText: "09:30",
+    status: "Morning chat",
+    progress: 0,
+  });
   const menuRef = useRef<HTMLButtonElement>(null);
 
   const fallbackBars = useMemo(
@@ -245,7 +251,9 @@ export function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <BlindStage onStateChange={setBlindState} />
+      <div className="site-chrome-layer">
+        <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="site-header">
         <div className="f2-container header-inner">
           <a href="#top" className="brand-link">
@@ -311,33 +319,34 @@ export function App() {
 
       <main id="main-content">
         <section id="top" className="hero-section">
+          <div className="hero-mobile-window" aria-hidden="true" />
           <div className="f2-container f2-grid-12 hero-grid">
             <div className="hero-copy-col">
-              <img
-                src="./media/icon.png"
-                alt="gemini-app-delegate-win rounded desktop app icon"
-                width={72}
-                height={72}
-                fetchPriority="high"
-                className="hero-icon"
-              />
-              <h1 className="hero-title">Automate the native Gemini desktop app via CLI and MCP</h1>
-              <p className="hero-lede">
-                Use your existing Google Gemini desktop subscription on Windows (Gemini.exe) and macOS (Gemini.app) as an automated worker for Antigravity, Codex, Cursor, or shell scripts. No OAuth token extraction and no cookie scraping.
-              </p>
-              <div className="hero-cta">
-                <a className="btn-primary capsule-btn" href="#install">Install v0.2.2</a>
-                <a className="btn-secondary capsule-btn" href="https://github.com/eugmars825/gemini-app-delegate-win">GitHub Repo</a>
-              </div>
-              <div className="hero-facts tabular-nums">
-                <span>7 stdio MCP tools</span>
-                <span>Quota fallback hook</span>
-                <span>MITNC-1.0 / MIT upstream</span>
+              <div className="hero-copy-card">
+                <img
+                  src="./media/icon.png"
+                  alt="gemini-app-delegate-win rounded desktop app icon"
+                  width={72}
+                  height={72}
+                  fetchPriority="high"
+                  className="hero-icon"
+                />
+                <h1 className="hero-title">Automate the native Gemini desktop app via CLI and MCP</h1>
+                <p className="hero-lede">
+                  Use your existing Google Gemini desktop subscription on Windows (Gemini.exe) and macOS (Gemini.app) as an automated worker for Antigravity, Codex, Cursor, or shell scripts. No OAuth token extraction and no cookie scraping.
+                </p>
+                <div className="hero-cta">
+                  <a className="btn-primary capsule-btn" href="#install">Install v0.2.2</a>
+                  <a className="btn-secondary capsule-btn" href="https://github.com/eugmars825/gemini-app-delegate-win">GitHub Repo</a>
+                </div>
+                <div className="hero-facts tabular-nums">
+                  <span>7 stdio MCP tools</span>
+                  <span>Quota fallback hook</span>
+                  <span>MITNC-1.0 / MIT upstream</span>
+                </div>
               </div>
             </div>
-            <div className="hero-stage-col">
-              <BlindStage />
-            </div>
+            <div className="hero-open-window" aria-hidden="true" />
           </div>
         </section>
 
@@ -633,6 +642,18 @@ export function App() {
           );
         })}
       </nav>
+      </div>
+      <div className="scroll-blind-hud" data-scroll-hud aria-hidden="true">
+        <span className="scroll-blind-hud-text tabular-nums">
+          {blindState.clockText} · {blindState.status}
+        </span>
+        <span className="scroll-blind-hud-track">
+          <span
+            className="scroll-blind-hud-fill"
+            style={{ width: `${Math.round(blindState.progress * 100)}%` }}
+          />
+        </span>
+      </div>
     </>
   );
 }

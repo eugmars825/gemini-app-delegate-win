@@ -8,19 +8,27 @@ import {
   getSlatGradient,
   mixHex,
 } from "../theme/jalousieGloam";
-import { PauseIcon, PlayIcon } from "./Icons";
 
-const MIN_SLOT = 4;
-const MAX_SLOT = 27;
-const DEFAULT_SLOT = 19;
+export interface BlindState {
+  slotIndex: number;
+  clockText: string;
+  status: string;
+  progress: number;
+}
+
+interface BlindStageProps {
+  onStateChange?: (state: BlindState) => void;
+}
+
+const MIN_SLOT = 8;
+const MAX_SLOT = 26;
+const REDUCED_SLOT = 9;
 const START_MINUTES = 5 * 60;
 const STEP_MINUTES = 30;
-const SLAT_PITCH = 11.5;
-const AUTO_STEP_MS = 1350;
 
 const SLAT_EVENTS: Record<number, string> = {
-  5: "Doctor",
-  10: "Chat mode",
+  4: "Doctor",
+  12: "Chat mode",
   17: "MCP ready",
   22: "Fallback",
 };
@@ -48,56 +56,81 @@ function getSlotStatus(index: number): { status: string; detail: string } {
   return { status: "Dusk standby", detail: "Task mode until 19:00" };
 }
 
-export function BlindStage() {
-  const [slotIndex, setSlotIndex] = useState(DEFAULT_SLOT);
-  const [paused, setPaused] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-  const [dragging, setDragging] = useState(false);
+function getScrollProgress(): number {
+  const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+  return Math.max(0, Math.min(1, window.scrollY / maxScroll));
+}
 
-  const rootRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ active: boolean; pointerId: number }>({ active: false, pointerId: -1 });
-  const dirRef = useRef<1 | -1>(1);
-  const inViewRef = useRef(true);
-  const hoveredRef = useRef(false);
-  const focusedRef = useRef(false);
-
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        inViewRef.current = entries[0]?.isIntersecting ?? true;
-      },
-      { threshold: 0.05 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+export function BlindStage({ onStateChange }: BlindStageProps) {
+  const [slotFloat, setSlotFloat] = useState<number>(REDUCED_SLOT);
+  const currentRef = useRef<number>(0);
+  const targetRef = useRef<number>(0);
+  const rafRef = useRef<number | null>(null);
+  const lastReportRef = useRef<{ slot: number; pct: number }>({ slot: -1, pct: -1 });
+  const onChangeRef = useRef(onStateChange);
+  onChangeRef.current = onStateChange;
 
   useEffect(() => {
-    if (paused) return;
-    const timer = window.setInterval(() => {
-      if (!inViewRef.current || document.hidden || hoveredRef.current || focusedRef.current) {
+    const emit = (slotIdx: number, progress: number) => {
+      const pct = Math.round(progress * 100);
+      if (lastReportRef.current.slot === slotIdx && lastReportRef.current.pct === pct) return;
+      lastReportRef.current = { slot: slotIdx, pct };
+      onChangeRef.current?.({
+        slotIndex: slotIdx,
+        clockText: formatSlotTime(slotIdx),
+        status: getSlotStatus(slotIdx).status,
+        progress,
+      });
+    };
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setSlotFloat(REDUCED_SLOT);
+      emit(REDUCED_SLOT, 0);
+      return;
+    }
+
+    const syncFromProgress = (p: number) => {
+      const val = MIN_SLOT + p * (MAX_SLOT - MIN_SLOT);
+      setSlotFloat(val);
+      emit(Math.round(val), p);
+    };
+
+    const initProgress = getScrollProgress();
+    currentRef.current = initProgress;
+    targetRef.current = initProgress;
+    syncFromProgress(initProgress);
+
+    const step = () => {
+      const diff = targetRef.current - currentRef.current;
+      if (Math.abs(diff) < 0.0008) {
+        currentRef.current = targetRef.current;
+        syncFromProgress(currentRef.current);
+        rafRef.current = null;
         return;
       }
-      setSlotIndex((prev) => {
-        let next = prev + dirRef.current;
-        if (next >= MAX_SLOT) {
-          next = MAX_SLOT;
-          dirRef.current = -1;
-        } else if (next <= MIN_SLOT) {
-          next = MIN_SLOT;
-          dirRef.current = 1;
-        }
-        return next;
-      });
-    }, AUTO_STEP_MS);
-    return () => window.clearInterval(timer);
-  }, [paused]);
+      currentRef.current += diff * 0.14;
+      syncFromProgress(currentRef.current);
+      rafRef.current = window.requestAnimationFrame(step);
+    };
 
-  const clamped = Math.max(MIN_SLOT, Math.min(MAX_SLOT, slotIndex));
+    const onScrollOrResize = () => {
+      targetRef.current = getScrollProgress();
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(step);
+      }
+    };
+
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const clamped = Math.max(MIN_SLOT, Math.min(MAX_SLOT, Math.round(slotFloat)));
   const activeHex = JG_DAY_RAMP[clamped];
   const openingTop = clamped === 23 ? mixHex(activeHex, JG_COLORS.haze, 0.35) : activeHex;
   const hazeRatio = clamped >= 24 ? 0.10 : clamped === 23 ? 0.65 : 0.62;
@@ -108,71 +141,26 @@ export function BlindStage() {
   const { status, detail } = getSlotStatus(clamped);
   const clockText = formatSlotTime(clamped);
 
-  const progress = (clamped - MIN_SLOT) / (MAX_SLOT - MIN_SLOT);
-  const discLeftPct = 62 + progress * 20;
-  const discTopPct = 46 - Math.sin(progress * Math.PI) * 24;
-
-  const updateFromClientY = (clientY: number) => {
-    const el = stageRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(rect.height, 1)));
-    const next = Math.round(MIN_SLOT + ratio * (MAX_SLOT - MIN_SLOT));
-    setSlotIndex(Math.max(MIN_SLOT, Math.min(MAX_SLOT, next)));
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    setPaused(true);
-    setDragging(true);
-    dragRef.current = { active: true, pointerId: e.pointerId };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    updateFromClientY(e.clientY);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current.active || dragRef.current.pointerId !== e.pointerId) return;
-    updateFromClientY(e.clientY);
-  };
-
-  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current.pointerId !== e.pointerId) return;
-    dragRef.current = { active: false, pointerId: -1 };
-    setDragging(false);
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-  };
-
-  const handleRangeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPaused(true);
-    setSlotIndex(Number(e.target.value));
-  };
+  const progress = Math.max(0, Math.min(1, (slotFloat - MIN_SLOT) / (MAX_SLOT - MIN_SLOT)));
+  const discTopPct = 44 - Math.sin(progress * Math.PI) * 20;
 
   const renderSlat = (index: number) => {
     const hex = JG_DAY_RAMP[index];
     const dist = Math.abs(index - clamped);
     const scale = getPartingScale(dist);
     const isTurned = dist < 4;
-    const heightPx = Math.max(3.2, SLAT_PITCH * scale);
-    const sparePx = isTurned ? SLAT_PITCH - heightPx : 0;
-    const topGap = index < clamped ? sparePx * 0.2 : sparePx * 0.8;
-    const bottomGap = sparePx - topGap;
+    const heightPct = Math.round(scale * 100);
     const showHour = !isTurned && index % 4 === 0;
     const eventLabel = !isTurned ? SLAT_EVENTS[index] : undefined;
     const ink = getRampInk(hex);
+    const alignClass = !isTurned ? "is-flat" : index < clamped ? "is-upper" : "is-lower";
 
     return (
-      <div
-        key={index}
-        className="blind-slat-slot"
-        style={{ height: `${SLAT_PITCH}px`, paddingTop: `${topGap}px`, paddingBottom: `${bottomGap}px` }}
-        aria-hidden="true"
-      >
+      <div key={index} className={`blind-bg-slat-slot ${alignClass}`}>
         <div
-          className="blind-slat-blade"
+          className="blind-bg-slat-blade"
           style={{
-            height: `${heightPx}px`,
+            height: `${heightPct}%`,
             background: getSlatGradient(hex),
           }}
         >
@@ -200,107 +188,64 @@ export function BlindStage() {
 
   return (
     <div
-      ref={rootRef}
-      className="blind-component"
-      onMouseEnter={() => { hoveredRef.current = true; }}
-      onMouseLeave={() => { hoveredRef.current = false; }}
-      onFocus={() => { focusedRef.current = true; }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          focusedRef.current = false;
-        }
-      }}
+      className="blind-bg"
+      aria-hidden="true"
+      data-blind-bg
+      data-slot={clamped}
+      style={{ backgroundColor: JG_COLORS.wall }}
     >
-      <div
-        ref={stageRef}
-        className={`blind-frame${dragging ? " is-dragging" : ""}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-        style={{ backgroundColor: JG_COLORS.wall }}
-        aria-label="Interactive day-ramp blind. Drag vertically or use the slider below to move the window."
-      >
-        <div className="blind-stack">{upperSlats.map(renderSlat)}</div>
+      <div className="blind-bg-stack" style={{ flexGrow: upperSlats.length }}>
+        {upperSlats.map(renderSlat)}
+      </div>
 
+      <div
+        className="blind-bg-opening"
+        style={{
+          background: `linear-gradient(180deg, ${openingTop} 0%, ${openingBottom} 100%)`,
+        }}
+      >
         <div
-          className="blind-opening"
+          className="blind-solar-halo"
           style={{
-            background: `linear-gradient(180deg, ${openingTop} 0%, ${openingBottom} 100%)`,
+            left: `calc(var(--blind-disc-start, 78%) + ${progress * 10}%)`,
+            top: `${discTopPct}%`,
+            background: `radial-gradient(circle, ${JG_COLORS.glowCore}F2 0%, ${JG_COLORS.glowHalo}8C 28%, ${JG_COLORS.glowHalo}00 70%)`,
           }}
         >
-          <div
-            className="blind-solar-halo"
-            aria-hidden="true"
-            style={{
-              left: `${discLeftPct}%`,
-              top: `${discTopPct}%`,
-              background: `radial-gradient(circle, ${JG_COLORS.glowCore}F2 0%, ${JG_COLORS.glowHalo}8C 28%, ${JG_COLORS.glowHalo}00 70%)`,
-            }}
-          >
-            <span className="blind-solar-disc" style={{ backgroundColor: JG_COLORS.glowCore }} />
-          </div>
-
-          <svg
-            className="blind-horizon"
-            viewBox="0 0 600 120"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0 98 C90 78, 175 94, 270 82 C360 70, 460 90, 600 74 L600 120 L0 120 Z"
-              fill={ridge}
-              opacity="0.72"
-            />
-            <path
-              d="M0 112 L42 112 L42 96 L78 96 L78 106 L112 106 L112 90 L134 90 L134 104 L182 104 L182 88 L224 88 L224 108 L268 108 L268 94 L310 94 L310 105 L368 105 L368 92 L396 92 L396 102 L444 102 L444 86 L490 86 L490 106 L536 106 L536 94 L574 94 L574 110 L600 110 L600 120 L0 120 Z"
-              fill={skyline}
-              opacity="0.92"
-            />
-          </svg>
-
-          <div className="blind-opening-copy" style={{ color: openingInk }}>
-            <div className="blind-clock tabular-nums" data-blind-clock>{clockText}</div>
-            <div className="blind-status" data-blind-status>{status}</div>
-            <div className="blind-detail" style={{ opacity: detailOpacity }}>{detail}</div>
-          </div>
+          <span className="blind-solar-disc" style={{ backgroundColor: JG_COLORS.glowCore }} />
         </div>
 
-        <div className="blind-stack">{lowerSlats.map(renderSlat)}</div>
-
-        <span className="blind-cord blind-cord-mid" aria-hidden="true" />
-        <span className="blind-cord blind-cord-edge" aria-hidden="true" />
-      </div>
-
-      <div className="blind-scrubber-bar">
-        <label className="blind-scrubber-label" htmlFor="blind-window-range">
-          Day window
-        </label>
-        <input
-          id="blind-window-range"
-          type="range"
-          min={MIN_SLOT}
-          max={MAX_SLOT}
-          step={1}
-          value={clamped}
-          onChange={handleRangeChange}
-          className="jg-range blind-range"
-          aria-label="Scrub half-hour day window"
-          aria-valuetext={`${clockText}, ${status}`}
-          data-blind-scrubber
-        />
-        <span className="blind-scrubber-readout tabular-nums">{clockText}</span>
-        <button
-          type="button"
-          className="ctrl-btn capsule-btn blind-toggle-btn"
-          data-blind-toggle
-          aria-pressed={paused}
-          aria-label={paused ? "Resume automatic blind motion" : "Pause automatic blind motion"}
-          onClick={() => setPaused((p) => !p)}
+        <svg
+          className="blind-horizon"
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
         >
-          {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-        </button>
+          <path
+            d="M0 96 C220 72, 420 96, 660 80 C880 64, 1140 92, 1440 70 L1440 120 L0 120 Z"
+            fill={ridge}
+            opacity="0.72"
+          />
+          <path
+            d="M0 112 L92 112 L92 94 L164 94 L164 106 L248 106 L248 88 L308 88 L308 104 L412 104 L412 86 L496 86 L496 108 L612 108 L612 92 L716 92 L716 106 L844 106 L844 88 L932 88 L932 102 L1068 102 L1068 84 L1176 84 L1176 106 L1288 106 L1288 92 L1376 92 L1376 110 L1440 110 L1440 120 L0 120 Z"
+            fill={skyline}
+            opacity="0.92"
+          />
+        </svg>
+
+        <div className="blind-opening-copy" style={{ color: openingInk }}>
+          <div className="blind-clock tabular-nums" data-blind-clock>{clockText}</div>
+          <div className="blind-status" data-blind-status>{status}</div>
+          <div className="blind-detail" style={{ opacity: detailOpacity }}>{detail}</div>
+        </div>
       </div>
+
+      <div className="blind-bg-stack" style={{ flexGrow: lowerSlats.length }}>
+        {lowerSlats.map(renderSlat)}
+      </div>
+
+      <span className="blind-cord blind-cord-mid" />
+      <span className="blind-cord blind-cord-edge" />
+      <div className="blind-light-veil" />
     </div>
   );
 }

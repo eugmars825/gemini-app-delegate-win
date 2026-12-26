@@ -57,17 +57,28 @@ const SHOTS: ShotItem[] = [
   },
 ];
 
+const HEADER_OFFSET = 72;
+
+function isPinnedViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.innerWidth >= 768 &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 export function ScreenshotShowcase() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const runwayRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const active = SHOTS[activeIndex];
 
-  const openLightbox = useCallback((index: number, trigger?: HTMLButtonElement | null) => {
-    setActiveIndex(index);
+  const openLightbox = useCallback((trigger?: HTMLButtonElement | null) => {
     if (trigger) openerRef.current = trigger;
     setLightboxOpen(true);
   }, []);
@@ -79,40 +90,57 @@ export function ScreenshotShowcase() {
     }, 0);
   }, []);
 
+  const scrollToChapter = useCallback((idx: number) => {
+    const clampedIdx = Math.max(0, Math.min(SHOTS.length - 1, idx));
+    setActiveIndex(clampedIdx);
+    if (!isPinnedViewport() || !runwayRef.current) {
+      if (progressBarRef.current) {
+        progressBarRef.current.style.width = `${((clampedIdx + 1) / SHOTS.length) * 100}%`;
+      }
+      return;
+    }
+    const runway = runwayRef.current;
+    const runwayTop = runway.getBoundingClientRect().top + window.scrollY;
+    const scrollable = Math.max(runway.offsetHeight - (window.innerHeight - HEADER_OFFSET), 1);
+    const targetY = runwayTop - HEADER_OFFSET + ((clampedIdx + 0.5) / SHOTS.length) * scrollable;
+    window.scrollTo({ top: Math.max(0, targetY), behavior: "smooth" });
+  }, []);
+
   const stepShot = useCallback((delta: number) => {
     setActiveIndex((idx) => (idx + delta + SHOTS.length) % SHOTS.length);
   }, []);
 
-  const jumpToShot = useCallback((idx: number) => {
-    setActiveIndex(idx);
-    const target = document.getElementById(`shot-page-${SHOTS[idx].id}`);
-    if (!target) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  useEffect(() => {
+    const syncProgress = () => {
+      if (!isPinnedViewport()) {
+        return;
+      }
+      const runway = runwayRef.current;
+      if (!runway) return;
+      const rect = runway.getBoundingClientRect();
+      const scrollable = Math.max(rect.height - (window.innerHeight - HEADER_OFFSET), 1);
+      const progress = Math.max(0, Math.min(1, (HEADER_OFFSET - rect.top) / scrollable));
+      if (progressBarRef.current) {
+        progressBarRef.current.style.width = `${(progress * 100).toFixed(2)}%`;
+      }
+      const nextIdx = Math.min(SHOTS.length - 1, Math.floor(progress * SHOTS.length));
+      setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+    };
+
+    syncProgress();
+    window.addEventListener("scroll", syncProgress, { passive: true });
+    window.addEventListener("resize", syncProgress, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", syncProgress);
+      window.removeEventListener("resize", syncProgress);
+    };
   }, []);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const elements = SHOTS.map((s) => document.getElementById(`shot-page-${s.id}`)).filter(
-      (el): el is HTMLElement => el !== null
-    );
-    if (elements.length === 0) return;
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        const topId = visible[0]?.target.id;
-        if (!topId) return;
-        const idx = SHOTS.findIndex((s) => `shot-page-${s.id}` === topId);
-        if (idx >= 0) setActiveIndex(idx);
-      },
-      { rootMargin: "-30% 0px -45% 0px", threshold: [0.05, 0.25, 0.5] }
-    );
-    elements.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+    if (!isPinnedViewport() && progressBarRef.current) {
+      progressBarRef.current.style.width = `${((activeIndex + 1) / SHOTS.length) * 100}%`;
+    }
+  }, [activeIndex]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -163,93 +191,127 @@ export function ScreenshotShowcase() {
   }, [lightboxOpen, closeLightbox, stepShot]);
 
   return (
-    <section id="screenshots" className="band band-alt">
-      <div className="f2-container">
-        <div className="section-head">
-          <h2 className="section-title">Product screenshots</h2>
-          <p className="section-desc">
-            Four full-width views of the Windows and macOS desktop bridge. Scroll through each page or jump using the tabs below.
-          </p>
-        </div>
+    <section id="screenshots" className="band band-alt showcase-band">
+      <div ref={runwayRef} className="showcase-runway">
+        <div className="showcase-sticky">
+          <div className="f2-container showcase-inner">
+            <div className="showcase-header-row">
+              <div className="section-head showcase-head">
+                <h2 className="section-title">Product screenshots</h2>
+                <p className="section-desc">
+                  Scroll through four bridge views, or jump by chapter.
+                </p>
+              </div>
+              <div className="screenshot-nav-bar">
+                <div className="tab-track" role="tablist" aria-label="Screenshot chapters">
+                  {SHOTS.map((shot, idx) => (
+                    <button
+                      key={shot.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeIndex === idx}
+                      className="tab-btn"
+                      onClick={() => scrollToChapter(idx)}
+                    >
+                      {activeIndex === idx && (
+                        <motion.span layoutId="gad-shot-pill" className="tab-pill" transition={JG_SPRING} />
+                      )}
+                      <span className="tab-label">{shot.tabLabel}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="shot-nav-counter tabular-nums">
+                  {active.step} / 0{SHOTS.length}
+                </span>
+              </div>
+            </div>
 
-        <div className="screenshot-nav-bar">
-          <div className="tab-track" role="tablist" aria-label="Screenshot pages">
-            {SHOTS.map((shot, idx) => (
+            <div className="shot-stage-frame">
               <button
-                key={shot.id}
+                ref={openerRef}
                 type="button"
-                role="tab"
-                aria-selected={activeIndex === idx}
-                className="tab-btn"
-                onClick={() => jumpToShot(idx)}
+                data-open-lightbox
+                className="shot-stage-media-btn"
+                aria-label={`Inspect ${active.title} full size`}
+                onClick={(e) => openLightbox(e.currentTarget)}
               >
-                {activeIndex === idx && (
-                  <motion.span layoutId="gad-shot-pill" className="tab-pill" transition={JG_SPRING} />
-                )}
-                <span className="tab-label">{shot.tabLabel}</span>
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={active.id}
+                    src={active.src}
+                    alt={active.alt}
+                    width={1200}
+                    height={750}
+                    fetchPriority={activeIndex === 0 ? "high" : "auto"}
+                    className="shot-stage-img"
+                    initial={{ opacity: 0, filter: "blur(5px)", y: 10, scale: 0.99 }}
+                    animate={{ opacity: 1, filter: "blur(0px)", y: 0, scale: 1 }}
+                    exit={{ opacity: 0, filter: "blur(4px)", y: -6, scale: 0.99 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </AnimatePresence>
               </button>
-            ))}
+            </div>
+
+            <div className="shot-stage-foot">
+              <div className="shot-stage-copy">
+                <span className="shot-stage-step tabular-nums">
+                  {active.step} / 0{SHOTS.length} · {active.status}
+                </span>
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={active.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <h3 className="shot-stage-title">{active.title}</h3>
+                    <p className="shot-stage-caption">{active.caption}</p>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+
+              <div className="shot-stage-actions">
+                <button
+                  type="button"
+                  className="ctrl-btn capsule-btn shot-step-btn"
+                  aria-label="Previous screenshot"
+                  onClick={() => scrollToChapter((activeIndex - 1 + SHOTS.length) % SHOTS.length)}
+                >
+                  <ChevronLeftIcon size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="ctrl-btn capsule-btn shot-step-btn"
+                  aria-label="Next screenshot"
+                  onClick={() => scrollToChapter((activeIndex + 1) % SHOTS.length)}
+                >
+                  <ChevronRightIcon size={18} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary capsule-btn"
+                  onClick={(e) => openLightbox(e.currentTarget)}
+                >
+                  <ExpandIcon size={16} />
+                  <span>Inspect Full Size</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="shot-progress-track" aria-hidden="true">
+              <div
+                ref={progressBarRef}
+                className="shot-progress-fill"
+                data-showcase-progress
+                style={{ width: `${((activeIndex + 1) / SHOTS.length) * 100}%` }}
+              />
+              <span className="shot-progress-tick" style={{ left: "25%" }} />
+              <span className="shot-progress-tick" style={{ left: "50%" }} />
+              <span className="shot-progress-tick" style={{ left: "75%" }} />
+            </div>
           </div>
-          <span className="shot-nav-counter tabular-nums">
-            {active.step} / 0{SHOTS.length}
-          </span>
-        </div>
-
-        <div className="shot-pages-stack">
-          {SHOTS.map((shot, idx) => {
-            const isActive = idx === activeIndex;
-            return (
-              <motion.article
-                key={shot.id}
-                id={`shot-page-${shot.id}`}
-                className={`shot-page${isActive ? " is-active" : ""}`}
-                initial={{ opacity: 0, y: 24, filter: "blur(5px)" }}
-                whileInView={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                animate={isActive ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined}
-                viewport={{ once: true, amount: 0.16 }}
-                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <div className="shot-page-frame">
-                  <button
-                    type="button"
-                    {...(idx === 0 ? { "data-open-lightbox": "" } : {})}
-                    data-open-lightbox-page={shot.id}
-                    className="shot-page-media-btn"
-                    aria-label={`Inspect ${shot.title} full size`}
-                    onClick={(e) => openLightbox(idx, e.currentTarget)}
-                  >
-                    <img
-                      src={shot.src}
-                      alt={shot.alt}
-                      width={1200}
-                      height={750}
-                      fetchPriority={idx === 0 ? "high" : undefined}
-                      loading={idx === 0 ? undefined : "lazy"}
-                      className="shot-page-img"
-                    />
-                  </button>
-                </div>
-
-                <div className="shot-page-foot">
-                  <div className="shot-page-copy">
-                    <span className={`shot-page-step tabular-nums${isActive ? " is-live" : ""}`}>
-                      {shot.step} / 0{SHOTS.length} · {shot.status}
-                    </span>
-                    <h3 className="shot-page-title">{shot.title}</h3>
-                    <p className="shot-page-caption">{shot.caption}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-secondary capsule-btn"
-                    onClick={(e) => openLightbox(idx, e.currentTarget)}
-                  >
-                    <ExpandIcon size={16} />
-                    <span>Inspect Full Size</span>
-                  </button>
-                </div>
-              </motion.article>
-            );
-          })}
         </div>
       </div>
 
