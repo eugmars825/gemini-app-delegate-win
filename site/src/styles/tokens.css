@@ -1,46 +1,77 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --surface-recessed: #0b0e11;
-  --surface-base: #111418;
-  --surface-elevated: #161b21;
-  --surface-card: #191e24;
-  --surface-hover: #222931;
-  --surface-track: #13181e;
-  --text-primary: #eef2f5;
-  --text-secondary: #a9b4c0;
-  --text-muted: #8a97a6;
-  --border-subtle: rgba(226, 232, 240, 0.11);
-  --border-strong: rgba(226, 232, 240, 0.22);
-  --border-control: #5d6a79;
-  --action-primary: #14b8b6;
-  --action-primary-hover: #2dd4bf;
-  --action-primary-active: #0d9488;
-  --action-primary-text: #052020;
-  --action-link: #2dd4bf;
-  --focus-ring: #2dd4bf;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --jg-wall: #12262C;
+  --jg-wall-high: #1C363D;
+  --jg-section-wall: #1B343B;
+  --jg-text: #F0F3EE;
+  --jg-soft: #A9BCBD;
+  --jg-sun: #FFD27A;
+  --jg-ink: #10242C;
+  --jg-silhouette: #081619;
+  --jg-rule: #FFFFFF24;
+  --jg-frame: #E9EDE9;
+  --jg-sill: #CBD3CF;
+  --jg-glow-core: #FFFFFF;
+  --jg-glow-halo: #FFE9B0;
+  --jg-haze: #FFF1D2;
+  --jg-beam-near: #FFE0A0;
+  --jg-beam-far: #FFC766;
+
+  --surface-recessed: #0E1E23;
+  --surface-base: #12262C;
+  --surface-wall-high: #1C363D;
+  --surface-elevated: #183037;
+  --surface-card: #1B343B;
+  --surface-hover: #234149;
+  --surface-track: #0F2127;
+  --text-primary: #F0F3EE;
+  --text-secondary: #A9BCBD;
+  --text-muted: #96AEB0;
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-control: #6B878F;
+  --action-primary: #FFD27A;
+  --action-primary-hover: #FFE0A0;
+  --action-primary-active: #FFC766;
+  --action-primary-text: #10242C;
+  --action-link: #FFD27A;
+  --focus-ring: #FFD27A;
+
+  --font-condensed: "Bahnschrift Condensed", "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --radius-slat: 0px;
+  --radius-now-marker: 3px;
+  --radius-icon-nav: 10px;
+  --radius-icon-hero: 20px;
+  --radius-tile: 20px;
+  --radius-card: 24px;
+  --radius-diagram: 28px;
+  --radius-pill: 9999px;
 }
 
+/* Daylight Blind light mode derived from Frame, Sill, Haze, and Ink. */
 [data-theme="light"] {
   color-scheme: light;
-  --surface-recessed: #eaeff4;
-  --surface-base: #f5f7fa;
-  --surface-elevated: #ffffff;
-  --surface-card: #ffffff;
-  --surface-hover: #edf2f7;
-  --surface-track: #e6ecf2;
-  --text-primary: #111827;
-  --text-secondary: #415061;
-  --text-muted: #4a5a6c;
-  --border-subtle: rgba(15, 23, 42, 0.10);
-  --border-strong: rgba(15, 23, 42, 0.22);
-  --border-control: #748394;
-  --action-primary: #0f766e;
-  --action-primary-hover: #115e59;
-  --action-primary-active: #134e4a;
-  --action-primary-text: #ffffff;
-  --action-link: #0f766e;
-  --focus-ring: #0f766e;
+  --surface-recessed: #CBD3CF;
+  --surface-base: #E9EDE9;
+  --surface-wall-high: #F4F6F3;
+  --surface-elevated: #F7F9F6;
+  --surface-card: #FFFFFF;
+  --surface-hover: #DCE2DF;
+  --surface-track: #DDE3DF;
+  --text-primary: #10242C;
+  --text-secondary: #2F4951;
+  --text-muted: #3B555D;
+  --border-subtle: rgba(16, 36, 44, 0.14);
+  --border-strong: rgba(16, 36, 44, 0.26);
+  --border-control: #5A727A;
+  --action-primary: #10242C;
+  --action-primary-hover: #1C363D;
+  --action-primary-active: #081619;
+  --action-primary-text: #F0F3EE;
+  --action-link: #1C363D;
+  --focus-ring: #10242C;
 }

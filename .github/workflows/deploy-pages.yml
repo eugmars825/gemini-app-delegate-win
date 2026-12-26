@@ -3,7 +3,7 @@ name: Deploy Website to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/deploy-pages.yml"]
+    paths: ["site/**", "assets/**", "DESIGN.md", ".github/workflows/deploy-pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,17 @@ jobs:
       - run: npm --prefix site ci
       - run: npm --prefix site run typecheck
       - run: npm --prefix site run build
+      - name: Verify synced media and exclude binaries
+        run: |
+          test -f site/dist/media/icon.png
+          test -f site/dist/media/01-cli-doctor.png
+          test -f site/dist/media/02-quota-fallback.png
+          test -f site/dist/media/03-dual-mode-mcp.png
+          test -f site/dist/media/04-release-install.png
+          if find site/dist -type f \( -name "*.exe" -o -name "*.apk" -o -name "*.ipa" -o -name "*.keystore" -o -name "*.jks" \) | grep -q .; then
+            echo "Disallowed binary or keystore found in site/dist"
+            exit 1
+          fi
       - run: cp site/dist/index.html site/dist/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -1,12 +1,53 @@
-# Gemini-app-delegate (Windows & macOS)
+<p align="center"><img src="assets/icon.png" alt="gemini-app-delegate-win app icon" width="108" /></p>
 
-**English** | [简体中文](https://github.com/eugmars825/gemini-app-delegate-win/blob/main/docs/README.zh-CN.md)
+<h1 align="center">gemini-app-delegate-win</h1>
+
+<p align="center">
+  Automate the native <strong>Windows <code>Gemini.exe</code></strong> and <strong>macOS <code>Gemini.app</code></strong> desktop apps as a local CLI, stdio MCP server, and Antigravity quota-fallback worker.
+</p>
+
+<p align="center">
+  <a href="https://eugmars825.github.io/gemini-app-delegate-win/"><strong>Live Website</strong></a>
+  ·
+  <a href="https://github.com/eugmars825/gemini-app-delegate-win/releases/tag/v0.2.2"><strong>Download Release v0.2.2</strong></a>
+  ·
+  <a href="DESIGN.md"><strong>Design System</strong></a>
+  ·
+  <a href="https://github.com/eugmars825/gemini-app-delegate-win/blob/main/docs/README.zh-CN.md"><strong>简体中文</strong></a>
+</p>
 
 Turn the native **Google Gemini desktop app** — **Windows `Gemini.exe` (Chat/Task dual-mode)** and **macOS `Gemini.app` (Task Mode + Connected Folders)** — into an automated **CLI + Stdio MCP Server + Agent Skill** worker for **Antigravity, Claude Code, Codex, Cursor, OpenCode**, or any shell script.
 
 *(Windows port & Antigravity quota-fallback hooks built on top of [`monkey-sking/gemini-app-delegate`](https://github.com/monkey-sking/gemini-app-delegate).)*
 
 No OAuth token extraction. No cookie scraping. No private API reverse engineering. Just standard OS Accessibility / UI Automation (`cua-driver`) + local handoff files through your own official Gemini desktop app.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/01-cli-doctor.png" alt="CLI doctor and active job session example" width="100%" />
+      <br /><sub><strong>CLI Doctor and Job Dispatch</strong><br /><em>Environment checks, active job summary, and example harvest flags.</em></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/02-quota-fallback.png" alt="Antigravity quota fallback commands and window" width="100%" />
+      <br /><sub><strong>Antigravity Quota Fallback</strong><br /><em>Inline chat commands and automatic fallback routing on quota limits.</em></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/03-dual-mode-mcp.png" alt="Dual-mode comparison and 7 stdio MCP tools" width="100%" />
+      <br /><sub><strong>Dual-Mode and Stdio MCP</strong><br /><em>Windows Chat Mode, macOS Task Mode, and 7 exposed MCP tools.</em></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/04-release-install.png" alt="Release v0.2.2 and cross-platform install options" width="100%" />
+      <br /><sub><strong>Release v0.2.2 and Install</strong><br /><em>Windows and macOS install paths, GitHub Packages, and sentinel tracking.</em></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -155,6 +196,13 @@ When installed as an Antigravity plugin with `hooks.json`, `hooks/quota_fallback
 | `!gemini status` | Check remaining fallback time and pending auto-dispatched job |
 | `!gemini-last` | Fetch the reply from the turn that first hit the quota limit |
 | `!anti` / `!anti <prompt>` | Turn off fallback mode and switch back to Antigravity |
+
+## Design System (DESIGN.md)
+
+The documentation site and generated media follow the **Jalousie Gloam** design system documented in [`DESIGN.md`](DESIGN.md) and published on the [Live Website](https://eugmars825.github.io/gemini-app-delegate-win/).
+
+- **Palette (dark default)**: Wall gradient `#1C363D -> #12262C`, primary text `#F0F3EE`, soft text `#A9BCBD`, Sun accent `#FFD27A` (reserved for active state and primary actions), and Ink `#10242C` on light surfaces and Sun controls. A Daylight Blind light mode is also provided on the website using Frame `#E9EDE9`, Sill `#CBD3CF`, Haze `#FFF1D2`, and Ink `#10242C`.
+- **Rounded asset geometry**: Product media bakes 4x supersampled transparent RGBA rounded corners directly into the PNGs (`assets/icon.png` at 512x512, `r=116`; `assets/screenshots/*.png` at 1200x750, `r=28`), paired with matching CSS radii (`10px`, `20px`, `24px`, and `28px`) on the website so frames display cleanly on both light and dark themes. Inner louvre slats remain square (`0px`).
 
 ## License
 

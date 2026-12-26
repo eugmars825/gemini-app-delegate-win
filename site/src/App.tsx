@@ -1,11 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { HeroCanvas } from "./components/HeroCanvas";
+import { BlindStage } from "./components/BlindStage";
 import { HandoffDiagram } from "./components/HandoffDiagram";
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, MenuIcon, MoonIcon, SunIcon } from "./components/Icons";
+import { HeroCanvas } from "./components/HeroCanvas";
+import {
+  CheckIcon,
+  ClockIcon,
+  CloseIcon,
+  CopyIcon,
+  DownloadIcon,
+  GridIcon,
+  LayersIcon,
+  MenuIcon,
+  MoonIcon,
+  SunIcon,
+} from "./components/Icons";
+import { ScreenshotShowcase } from "./components/ScreenshotShowcase";
+import { JG_DAY_RAMP, JG_SPRING, mixHex } from "./theme/jalousieGloam";
 
 type Theme = "dark" | "light";
-const spring = { type: "spring" as const, stiffness: 450, damping: 36, mass: 0.8 };
+type DockSection = "top" | "screenshots" | "modes" | "install";
 
 const MODES = {
   chat: {
@@ -31,6 +45,15 @@ const MODES = {
     ],
   },
 };
+
+const FALLBACK_COMMANDS = [
+  ["!gemini <prompt>", "Send one prompt to Gemini.exe and display the reply inline"],
+  ["!gemini-temp <prompt>", "Send one prompt in Temporary Chat and display the reply inline"],
+  ["!gemini on [minutes]", "Turn on sticky fallback mode (default 30 min)"],
+  ["!gemini status", "Check remaining fallback time and pending auto-dispatched job"],
+  ["!gemini-last", "Fetch the reply from the turn that first hit the quota limit"],
+  ["!anti", "Turn off fallback mode and switch back to Antigravity"],
+];
 
 const INSTALL_TABS = {
   win: {
@@ -75,17 +98,52 @@ gemini-app-delegate --version`,
 };
 
 const DOWNLOADS = [
-  { name: "gemini-app-delegate-windows-v0.2.2.zip", meta: "41.4 KB | Windows bundle", url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini-app-delegate-windows-v0.2.2.zip" },
-  { name: "gemini-app-delegate-macos-v0.2.2.tar.gz", meta: "37.8 KB | macOS bundle", url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini-app-delegate-macos-v0.2.2.tar.gz" },
-  { name: "gemini_app_delegate-0.2.2-py3-none-any.whl", meta: "32.5 KB | Python wheel", url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini_app_delegate-0.2.2-py3-none-any.whl" },
-  { name: "SHA256SUMS.txt", meta: "Checksums for all v0.2.2 archives", url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/SHA256SUMS.txt" },
+  {
+    name: "gemini-app-delegate-windows-v0.2.2.zip",
+    meta: "41.4 KB | Windows bundle",
+    url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini-app-delegate-windows-v0.2.2.zip",
+  },
+  {
+    name: "gemini-app-delegate-macos-v0.2.2.tar.gz",
+    meta: "37.8 KB | macOS bundle",
+    url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini-app-delegate-macos-v0.2.2.tar.gz",
+  },
+  {
+    name: "gemini_app_delegate-0.2.2-py3-none-any.whl",
+    meta: "32.5 KB | Python wheel",
+    url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/gemini_app_delegate-0.2.2-py3-none-any.whl",
+  },
+  {
+    name: "SHA256SUMS.txt",
+    meta: "Checksums for all v0.2.2 archives",
+    url: "https://github.com/eugmars825/gemini-app-delegate-win/releases/download/v0.2.2/SHA256SUMS.txt",
+  },
 ];
+
+const DOCK_ITEMS: Array<{ id: DockSection; label: string; href: string }> = [
+  { id: "top", label: "Now", href: "#top" },
+  { id: "screenshots", label: "Screens", href: "#screenshots" },
+  { id: "modes", label: "Modes", href: "#modes" },
+  { id: "install", label: "Install", href: "#install" },
+];
+
+const ACTIVE_FALLBACK_BAR = 21;
+
+function sampleRamp(t: number): string {
+  const scaled = Math.max(0, Math.min(1, t)) * (JG_DAY_RAMP.length - 1);
+  const lo = Math.floor(scaled);
+  const hi = Math.min(JG_DAY_RAMP.length - 1, lo + 1);
+  return mixHex(JG_DAY_RAMP[lo], JG_DAY_RAMP[hi], scaled - lo);
+}
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(() =>
-    typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"
+    typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "light"
+      ? "light"
+      : "dark"
   );
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeDock, setActiveDock] = useState<DockSection>("top");
   const [mode, setMode] = useState<"chat" | "task">("chat");
   const [modelHint, setModelHint] = useState("auto");
   const [tempChat, setTempChat] = useState(true);
@@ -95,18 +153,69 @@ export function App() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
 
+  const fallbackBars = useMemo(
+    () =>
+      Array.from({ length: 52 }, (_, i) => {
+        const t = i / 51;
+        const top = sampleRamp(Math.min(1, t * 0.85));
+        const mid = sampleRamp(Math.max(0, 0.5 - Math.abs(t - 0.5) * 0.9));
+        const bottom = sampleRamp(Math.min(1, (1 - t) * 0.9));
+        return {
+          index: i,
+          background: `linear-gradient(180deg, ${top} 0%, ${mid} 50%, ${bottom} 100%)`,
+        };
+      }),
+    []
+  );
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    try { localStorage.setItem("gad-site-theme", theme); } catch {}
+    try {
+      localStorage.setItem("gad-site-theme", theme);
+    } catch {}
   }, [theme]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && mobileOpen) { setMobileOpen(false); menuRef.current?.focus(); }
+      if (e.key === "Escape" && mobileOpen) {
+        setMobileOpen(false);
+        menuRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
+
+  useEffect(() => {
+    const sectionIds: DockSection[] = ["top", "screenshots", "modes", "install"];
+    const elements = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target.id) {
+          setActiveDock(visible[0].target.id as DockSection);
+        }
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35, 0.65] }
+    );
+    elements.forEach((el) => io.observe(el));
+
+    const onHash = () => {
+      const hash = window.location.hash.replace("#", "") as DockSection;
+      if (sectionIds.includes(hash)) setActiveDock(hash);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      io.disconnect();
+      window.removeEventListener("hashchange", onHash);
+    };
+  }, []);
 
   const builtCmd = [
     "gemini-app-delegate run",
@@ -116,12 +225,23 @@ export function App() {
     includeContext ? "--context-file README.md" : null,
     noWait ? "--no-wait" : null,
     '--prompt "Audit the architecture and propose minimal fixes"',
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const copyText = async (key: string, value: string) => {
-    try { await navigator.clipboard.writeText(value); } catch {}
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {}
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1800);
+  };
+
+  const renderDockIcon = (id: DockSection) => {
+    if (id === "top") return <ClockIcon size={18} />;
+    if (id === "screenshots") return <GridIcon size={18} />;
+    if (id === "modes") return <LayersIcon size={18} />;
+    return <DownloadIcon size={18} />;
   };
 
   return (
@@ -130,27 +250,58 @@ export function App() {
       <header className="site-header">
         <div className="f2-container header-inner">
           <a href="#top" className="brand-link">
-            <span className="dual-rail-mark" aria-hidden="true"><span /><span /></span>
+            <img
+              src="./media/icon.png"
+              alt="gemini-app-delegate-win app icon"
+              width={36}
+              height={36}
+              fetchPriority="high"
+              className="brand-icon"
+            />
             <span>gemini-app-delegate-win</span>
           </a>
           <nav className="desktop-nav" aria-label="Primary navigation">
+            <a className="nav-link" href="#top">Now</a>
+            <a className="nav-link" href="#screenshots">Screens</a>
             <a className="nav-link" href="#modes">Dual Modes</a>
             <a className="nav-link" href="#composer">CLI Composer</a>
             <a className="nav-link" href="#install">Install v0.2.2</a>
           </nav>
           <div className="header-actions">
-            <button type="button" className="ctrl-btn" data-theme-toggle aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
+            <button
+              type="button"
+              className="ctrl-btn capsule-btn"
+              data-theme-toggle
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            >
               {theme === "dark" ? <SunIcon size={18} /> : <MoonIcon size={18} />}
               <span className="theme-label">{theme === "dark" ? "Light" : "Dark"}</span>
             </button>
-            <button ref={menuRef} type="button" className="ctrl-btn mobile-menu-btn" data-mobile-menu aria-label="Toggle navigation menu" aria-expanded={mobileOpen} onClick={() => setMobileOpen((o) => !o)}>
+            <button
+              ref={menuRef}
+              type="button"
+              className="ctrl-btn mobile-menu-btn"
+              data-mobile-menu
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((o) => !o)}
+            >
               {mobileOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
             </button>
           </div>
         </div>
         <AnimatePresence>
           {mobileOpen && (
-            <motion.nav className="mobile-drawer" aria-label="Mobile navigation" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+            <motion.nav
+              className="mobile-drawer"
+              aria-label="Mobile navigation"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+            >
+              <a href="#top" onClick={() => setMobileOpen(false)}>Now</a>
+              <a href="#screenshots" onClick={() => setMobileOpen(false)}>Screens</a>
               <a href="#modes" onClick={() => setMobileOpen(false)}>Dual Modes</a>
               <a href="#composer" onClick={() => setMobileOpen(false)}>CLI Composer</a>
               <a href="#install" onClick={() => setMobileOpen(false)}>Install v0.2.2</a>
@@ -161,15 +312,23 @@ export function App() {
 
       <main id="main-content">
         <section id="top" className="hero-section">
-          <div className="f2-container f2-grid-12">
+          <div className="f2-container f2-grid-12 hero-grid">
             <div className="hero-copy-col">
+              <img
+                src="./media/icon.png"
+                alt="gemini-app-delegate-win rounded desktop app icon"
+                width={72}
+                height={72}
+                fetchPriority="high"
+                className="hero-icon"
+              />
               <h1 className="hero-title">Automate the native Gemini desktop app via CLI and MCP</h1>
               <p className="hero-lede">
                 Use your existing Google Gemini desktop subscription on Windows (Gemini.exe) and macOS (Gemini.app) as an automated worker for Antigravity, Codex, Cursor, or shell scripts. No OAuth token extraction and no cookie scraping.
               </p>
               <div className="hero-cta">
-                <a className="btn-primary" href="#install">Install v0.2.2</a>
-                <a className="btn-secondary" href="https://github.com/eugmars825/gemini-app-delegate-win">GitHub Repo</a>
+                <a className="btn-primary capsule-btn" href="#install">Install v0.2.2</a>
+                <a className="btn-secondary capsule-btn" href="https://github.com/eugmars825/gemini-app-delegate-win">GitHub Repo</a>
               </div>
               <div className="hero-facts tabular-nums">
                 <span>7 stdio MCP tools</span>
@@ -178,12 +337,14 @@ export function App() {
               </div>
             </div>
             <div className="hero-stage-col">
-              <HeroCanvas theme={theme} mode={mode} />
+              <BlindStage />
             </div>
           </div>
         </section>
 
-        <section id="modes" className="band band-alt">
+        <ScreenshotShowcase />
+
+        <section id="modes" className="band">
           <div className="f2-container">
             <div className="section-head">
               <h2 className="section-title">Dual-Mode Architecture</h2>
@@ -193,61 +354,139 @@ export function App() {
             </div>
             <div className="tab-track" role="tablist" aria-label="Operating system mode">
               {(["chat", "task"] as const).map((m) => (
-                <button key={m} type="button" role="tab" aria-selected={mode === m} className="tab-btn" onClick={() => setMode(m)}>
-                  {mode === m && <motion.span layoutId="gad-mode-pill" className="tab-pill" transition={spring} />}
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m}
+                  className="tab-btn"
+                  onClick={() => setMode(m)}
+                >
+                  {mode === m && (
+                    <motion.span layoutId="gad-mode-pill" className="tab-pill" transition={JG_SPRING} />
+                  )}
                   <span className="tab-label">{MODES[m].label}</span>
                 </button>
               ))}
             </div>
-            <div className="compare-wrap">
-              <table className="compare-table">
-                <thead>
-                  <tr><th scope="col">Capability</th><th scope="col">{MODES[mode].label}</th></tr>
-                </thead>
-                <tbody>
-                  {MODES[mode].rows.map(([k, v]) => (
-                    <tr key={k}><td><strong>{k}</strong></td><td>{v}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+
+            <div className="f2-grid-12 modes-split">
+              <div className="modes-table-col">
+                <div className="compare-wrap">
+                  <table className="compare-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Capability</th>
+                        <th scope="col">{MODES[mode].label}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {MODES[mode].rows.map(([k, v]) => (
+                        <tr key={k}>
+                          <td><strong>{k}</strong></td>
+                          <td>{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div className="modes-scene-col">
+                <HeroCanvas theme={theme} mode={mode} />
+              </div>
             </div>
+
             <HandoffDiagram />
           </div>
         </section>
 
-        <section id="composer" className="band">
+        <section id="composer" className="band band-alt">
           <div className="f2-container">
             <div className="section-head">
               <h2 className="section-title">Interactive CLI Command Composer</h2>
-              <p className="section-desc">Toggle real flags supported by gemini-app-delegate run and copy the generated command.</p>
+              <p className="section-desc">
+                Toggle real flags supported by gemini-app-delegate run and copy the generated command.
+              </p>
             </div>
             <div className="composer-card">
               <div className="composer-row">
                 <div>
-                  <span className="field-lbl">MODEL HINT</span>
+                  <span className="field-lbl">Execution mode</span>
+                  <div className="tab-track" role="tablist" aria-label="Composer mode">
+                    {(["chat", "task"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        role="tab"
+                        aria-selected={mode === m}
+                        className="tab-btn"
+                        onClick={() => setMode(m)}
+                      >
+                        {mode === m && (
+                          <motion.span layoutId="gad-composer-mode-pill" className="tab-pill" transition={JG_SPRING} />
+                        )}
+                        <span className="tab-label">{m}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="field-lbl">Model hint</span>
                   <div className="tab-track" role="tablist" aria-label="Model hint">
                     {["auto", "carbon", "neon", "hydrogen"].map((h) => (
-                      <button key={h} type="button" role="tab" aria-selected={modelHint === h} className="tab-btn" onClick={() => setModelHint(h)}>
-                        {modelHint === h && <motion.span layoutId="gad-model-pill" className="tab-pill" transition={spring} />}
+                      <button
+                        key={h}
+                        type="button"
+                        role="tab"
+                        aria-selected={modelHint === h}
+                        className="tab-btn"
+                        onClick={() => setModelHint(h)}
+                      >
+                        {modelHint === h && (
+                          <motion.span layoutId="gad-model-pill" className="tab-pill" transition={JG_SPRING} />
+                        )}
                         <span className="tab-label">{h}</span>
                       </button>
                     ))}
                   </div>
                 </div>
-                <button type="button" className="toggle-pill" aria-pressed={tempChat} onClick={() => setTempChat((v) => !v)}>
-                  <span>--temp-chat: {tempChat ? "On" : "Off"}</span>
-                </button>
-                <button type="button" className="toggle-pill" aria-pressed={includeContext} onClick={() => setIncludeContext((v) => !v)}>
-                  <span>--context-file: {includeContext ? "On" : "Off"}</span>
-                </button>
-                <button type="button" className="toggle-pill" aria-pressed={noWait} onClick={() => setNoWait((v) => !v)}>
-                  <span>--no-wait: {noWait ? "On" : "Off"}</span>
-                </button>
+                <div className="composer-toggles">
+                  <button
+                    type="button"
+                    className="toggle-pill"
+                    aria-pressed={tempChat}
+                    onClick={() => setTempChat((v) => !v)}
+                  >
+                    <span>--temp-chat: {tempChat ? "On" : "Off"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle-pill"
+                    aria-pressed={includeContext}
+                    onClick={() => setIncludeContext((v) => !v)}
+                  >
+                    <span>--context-file: {includeContext ? "On" : "Off"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="toggle-pill"
+                    aria-pressed={noWait}
+                    onClick={() => setNoWait((v) => !v)}
+                  >
+                    <span>--no-wait: {noWait ? "On" : "Off"}</span>
+                  </button>
+                </div>
               </div>
+
               <div className="code-panel">
                 <div className="code-head">
-                  <span>Generated Command</span>
-                  <button type="button" className="ctrl-btn" data-copy-btn onClick={() => copyText("cli", builtCmd)}>
+                  <span>Generated command</span>
+                  <button
+                    type="button"
+                    className="ctrl-btn capsule-btn"
+                    data-copy-btn
+                    onClick={() => copyText("cli", builtCmd)}
+                  >
                     {copiedKey === "cli" ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
                     <span>{copiedKey === "cli" ? "Copied" : "Copy"}</span>
                   </button>
@@ -255,19 +494,78 @@ export function App() {
                 <pre className="code-body"><code>{builtCmd}</code></pre>
               </div>
             </div>
+
+            <div className="fallback-panel">
+              <div className="fallback-head">
+                <div>
+                  <h3 className="fallback-title">30-minute fallback window timeline</h3>
+                  <p className="fallback-desc">
+                    Illustrative 52-slot upright-slat timeline for Antigravity quota fallback (<code>GEMINI_FALLBACK_MINUTES=30</code>). Use the inline chat commands below to control it manually.
+                  </p>
+                </div>
+                <div className="fallback-figure tabular-nums">30m</div>
+              </div>
+
+              <div className="fallback-bars-wrap" role="img" aria-label="Illustrative 52-bar 30-minute fallback window timeline with current slot highlighted">
+                <div className="fallback-guide" style={{ top: "24%" }}>
+                  <span>22m left</span>
+                </div>
+                <div className="fallback-guide" style={{ top: "52%" }}>
+                  <span>15m left</span>
+                </div>
+                <div className="fallback-guide" style={{ top: "80%" }}>
+                  <span>6m left</span>
+                </div>
+                <div className="fallback-bars">
+                  {fallbackBars.map((bar) => (
+                    <span
+                      key={bar.index}
+                      className={`fallback-bar${bar.index === ACTIVE_FALLBACK_BAR ? " is-now" : ""}`}
+                      style={{ background: bar.background }}
+                    />
+                  ))}
+                </div>
+                <div className="fallback-axis tabular-nums">
+                  <span>0m</span>
+                  <span>10m</span>
+                  <span>20m</span>
+                  <span>30m</span>
+                </div>
+              </div>
+
+              <ul className="hairline-list" aria-label="Antigravity quota fallback chat commands">
+                {FALLBACK_COMMANDS.map(([cmd, desc]) => (
+                  <li key={cmd} className="hairline-row">
+                    <code className="hairline-cmd">{cmd}</code>
+                    <span className="hairline-desc">{desc}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 
-        <section id="install" className="band band-alt">
+        <section id="install" className="band">
           <div className="f2-container">
             <div className="section-head">
-              <h2 className="section-title">Install & Release v0.2.2</h2>
-              <p className="section-desc">Choose a setup method or download verified release archives directly from GitHub Releases.</p>
+              <h2 className="section-title">Install and Release v0.2.2</h2>
+              <p className="section-desc">
+                Choose a setup method or download verified release archives directly from GitHub Releases.
+              </p>
             </div>
             <div className="tab-track" role="tablist" aria-label="Install methods">
               {(Object.keys(INSTALL_TABS) as Array<keyof typeof INSTALL_TABS>).map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={installKey === k} className="tab-btn" onClick={() => setInstallKey(k)}>
-                  {installKey === k && <motion.span layoutId="gad-inst-pill" className="tab-pill" transition={spring} />}
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={installKey === k}
+                  className="tab-btn"
+                  onClick={() => setInstallKey(k)}
+                >
+                  {installKey === k && (
+                    <motion.span layoutId="gad-inst-pill" className="tab-pill" transition={JG_SPRING} />
+                  )}
                   <span className="tab-label">{INSTALL_TABS[k].label}</span>
                 </button>
               ))}
@@ -277,7 +575,11 @@ export function App() {
                 <div className="code-panel">
                   <div className="code-head">
                     <span>{INSTALL_TABS[installKey].label}</span>
-                    <button type="button" className="ctrl-btn" onClick={() => copyText("inst", INSTALL_TABS[installKey].code)}>
+                    <button
+                      type="button"
+                      className="ctrl-btn capsule-btn"
+                      onClick={() => copyText("inst", INSTALL_TABS[installKey].code)}
+                    >
                       {copiedKey === "inst" ? <CheckIcon size={16} /> : <CopyIcon size={16} />}
                       <span>{copiedKey === "inst" ? "Copied" : "Copy"}</span>
                     </button>
@@ -292,7 +594,10 @@ export function App() {
                       <div className="dl-name">{d.name}</div>
                       <div className="dl-sub tabular-nums">{d.meta}</div>
                     </div>
-                    <a className="btn-secondary" href={d.url}><DownloadIcon size={16} /><span>Get</span></a>
+                    <a className="btn-secondary capsule-btn" href={d.url}>
+                      <DownloadIcon size={16} />
+                      <span>Get</span>
+                    </a>
                   </div>
                 ))}
               </div>
@@ -304,10 +609,12 @@ export function App() {
       <footer className="site-footer">
         <div className="f2-container footer-inner">
           <div>
-            Port & additions licensed under{" "}
+            Port and additions licensed under{" "}
             <a className="inline-link" href="https://github.com/eugmars825/gemini-app-delegate-win/blob/main/LICENSE">MITNC-1.0</a>.{" "}
-            Upstream <a className="inline-link" href="https://github.com/monkey-sking/gemini-app-delegate">monkey-sking/gemini-app-delegate</a>{" "}
-            remains under the <a className="inline-link" href="https://github.com/eugmars825/gemini-app-delegate-win/blob/main/LICENSE-MIT">MIT License</a>.
+            Upstream{" "}
+            <a className="inline-link" href="https://github.com/monkey-sking/gemini-app-delegate">monkey-sking/gemini-app-delegate</a>{" "}
+            remains under the{" "}
+            <a className="inline-link" href="https://github.com/eugmars825/gemini-app-delegate-win/blob/main/LICENSE-MIT">MIT License</a>.
           </div>
           <div className="footer-links">
             <a className="inline-link" href="https://eugmars825.github.io/">All Projects</a>
@@ -316,6 +623,24 @@ export function App() {
           </div>
         </div>
       </footer>
+
+      <nav className="mobile-glass-dock" aria-label="Quick section navigation">
+        {DOCK_ITEMS.map((item) => {
+          const isCurrent = activeDock === item.id;
+          return (
+            <a
+              key={item.id}
+              href={item.href}
+              className={`dock-link${isCurrent ? " is-active" : ""}`}
+              aria-current={isCurrent ? "location" : undefined}
+              onClick={() => setActiveDock(item.id)}
+            >
+              {renderDockIcon(item.id)}
+              <span>{item.label}</span>
+            </a>
+          );
+        })}
+      </nav>
     </>
   );
 }
