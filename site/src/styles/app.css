@@ -780,11 +780,41 @@ body {
 }
 .compare-table tr:last-child td { border-bottom: none; }
 
-.handoff-section {
+.handoff-runway {
   margin-top: 32px;
+  min-height: 260vh;
+}
+.handoff-sticky {
+  position: sticky;
+  top: 64px;
+  min-height: calc(100dvh - 64px);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  justify-content: center;
+  padding: 16px 0 24px;
+}
+.handoff-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.handoff-header-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.handoff-head {
+  margin-bottom: 0;
+  gap: 4px;
+}
+.handoff-heading {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-primary);
 }
 .cutaway-frame {
   border-radius: var(--radius-diagram);
@@ -795,7 +825,9 @@ body {
 }
 .cutaway-svg {
   width: 100%;
+  max-height: min(40vh, 360px);
   height: auto;
+  margin-inline: auto;
   display: block;
 }
 .handoff-mobile-steps {
@@ -845,12 +877,12 @@ body {
 .cutaway-controls {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 .cutaway-copy { display: flex; flex-direction: column; gap: 4px; }
 .cutaway-finding {
   margin: 0;
-  font-size: clamp(1.3rem, 2.3vw, 1.75rem);
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -1174,6 +1206,12 @@ body {
     min-height: auto;
     padding: 48px 0;
   }
+  .handoff-runway { min-height: auto; }
+  .handoff-sticky {
+    position: static;
+    min-height: auto;
+    padding: 24px 0 0;
+  }
 }
 
 @media (max-width: 599px) {
@@ -1309,6 +1347,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .showcase-runway { min-height: auto; }
   .showcase-sticky { position: static; min-height: auto; padding: 48px 0; }
+  .handoff-runway { min-height: auto; }
+  .handoff-sticky { position: static; min-height: auto; padding: 24px 0 0; }
   .shot-progress-fill,
   .blind-light-veil,
   .blind-opening-copy { transition: none !important; }
