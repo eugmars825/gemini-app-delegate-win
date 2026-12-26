@@ -286,82 +286,102 @@ export function HandoffDiagram() {
             );
           })}
 
-          {WIRES.map((wire, idx) => {
-            const wp = segmentProgress(pipeT, wire.start, wire.end);
-            const dotX = wire.x1 + (wire.x2 - wire.x1) * wp;
-            return (
-              <g key={idx}>
-                <path
-                  className="bridge-wire"
-                  d={`M ${wire.x1} 318 L ${wire.x2} 318`}
-                  pathLength={1}
-                  stroke={JG_COLORS.sun}
-                  strokeWidth="2.6"
-                  strokeDasharray="1"
-                  strokeDashoffset={(1 - wp).toFixed(4)}
-                  fill="none"
-                />
-                {wp > 0 && wp < 1 && (
-                  <circle cx={dotX} cy={318} r="4.5" fill={JG_COLORS.sun} />
-                )}
-              </g>
-            );
-          })}
+          <g className="bridge-pipeline">
+            {WIRES.map((wire, idx) => {
+              const wp = segmentProgress(pipeT, wire.start, wire.end);
+              const dotX = wire.x1 + (wire.x2 - wire.x1) * wp;
+              return (
+                <g key={idx}>
+                  <path
+                    className="bridge-wire"
+                    d={`M ${wire.x1} 318 L ${wire.x2} 318`}
+                    pathLength={1}
+                    stroke={JG_COLORS.sun}
+                    strokeWidth="2.6"
+                    strokeDasharray="1"
+                    strokeDashoffset={(1 - wp).toFixed(4)}
+                    fill="none"
+                  />
+                  {wp > 0 && wp < 1 && (
+                    <circle cx={dotX} cy={318} r="4.5" fill={JG_COLORS.sun} />
+                  )}
+                </g>
+              );
+            })}
 
-          {NODES.map((node, idx) => {
-            const np = segmentProgress(pipeT, node.start, node.end);
-            const nodeOpacity = 0.42 + np * 0.58;
-            const nodeScale = 0.96 + np * 0.04;
-            const isSun = node.variant === "sun";
-            const isAccent = node.variant === "accent";
-            const cx = node.x + node.w / 2;
-            return (
-              <g
-                key={idx}
-                className="bridge-node"
-                data-bridge-node={idx}
-                style={{
-                  opacity: nodeOpacity.toFixed(3),
-                  transform: `scale(${nodeScale.toFixed(4)})`,
-                  transformBox: "fill-box",
-                  transformOrigin: "center",
-                }}
-              >
-                <rect
-                  x={node.x}
-                  y="284"
-                  width={node.w}
-                  height="68"
-                  rx="14"
-                  fill={isSun ? JG_COLORS.sun : JG_COLORS.wallHigh}
-                  stroke={isSun ? undefined : isAccent ? JG_COLORS.sun : JG_COLORS.soft}
-                  strokeOpacity={isSun || isAccent ? undefined : 0.45}
-                  strokeWidth={isSun ? undefined : isAccent ? 1.5 : 1.4}
-                />
-                <text
-                  x={cx}
-                  y="313"
-                  textAnchor="middle"
-                  fill={isSun ? JG_COLORS.ink : JG_COLORS.text}
-                  fontSize="14"
-                  fontWeight={isSun ? "700" : "600"}
+            {NODES.map((node, idx) => {
+              const np = segmentProgress(pipeT, node.start, node.end);
+              const nodeOpacity = 0.42 + np * 0.58;
+              const nodeScale = 0.96 + np * 0.04;
+              const isSun = node.variant === "sun";
+              const isAccent = node.variant === "accent";
+              const cx = node.x + node.w / 2;
+              return (
+                <g
+                  key={idx}
+                  className="bridge-node"
+                  data-bridge-node={idx}
+                  style={{
+                    opacity: nodeOpacity.toFixed(3),
+                    transform: `scale(${nodeScale.toFixed(4)})`,
+                    transformBox: "fill-box",
+                    transformOrigin: "center",
+                  }}
                 >
-                  {node.title}
-                </text>
-                <text
-                  x={cx}
-                  y="334"
-                  textAnchor="middle"
-                  fill={isSun ? JG_COLORS.ink : JG_COLORS.soft}
-                  fontSize="12"
-                >
-                  {node.sub}
-                </text>
-              </g>
-            );
-          })}
+                  <rect
+                    x={node.x}
+                    y="284"
+                    width={node.w}
+                    height="68"
+                    rx="14"
+                    fill={isSun ? JG_COLORS.sun : JG_COLORS.wallHigh}
+                    stroke={isSun ? undefined : isAccent ? JG_COLORS.sun : JG_COLORS.soft}
+                    strokeOpacity={isSun || isAccent ? undefined : 0.45}
+                    strokeWidth={isSun ? undefined : isAccent ? 1.5 : 1.4}
+                  />
+                  <text
+                    x={cx}
+                    y="313"
+                    textAnchor="middle"
+                    fill={isSun ? JG_COLORS.ink : JG_COLORS.text}
+                    fontSize="14"
+                    fontWeight={isSun ? "700" : "600"}
+                  >
+                    {node.title}
+                  </text>
+                  <text
+                    x={cx}
+                    y="334"
+                    textAnchor="middle"
+                    fill={isSun ? JG_COLORS.ink : JG_COLORS.soft}
+                    fontSize="12"
+                  >
+                    {node.sub}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
         </svg>
       </div>
+
+      <ol className="handoff-mobile-steps" aria-label="Four-step handoff pipeline">
+        {NODES.map((node, idx) => {
+          const np = segmentProgress(pipeT, node.start, node.end);
+          const isLit = np > 0.25;
+          const isSun = node.variant === "sun" && np > 0.6;
+          return (
+            <li
+              key={node.title}
+              className={`handoff-step-card${isLit ? " is-active" : ""}${isSun ? " is-final" : ""}`}
+            >
+              <span className="handoff-step-index tabular-nums">0{idx + 1}</span>
+              <strong className="handoff-step-title">{node.title}</strong>
+              <span className="handoff-step-sub">{node.sub}</span>
+            </li>
+          );
+        })}
+      </ol>
 
       <div className="cutaway-controls">
         <div className="cutaway-copy">

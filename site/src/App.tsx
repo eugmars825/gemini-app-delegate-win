@@ -371,7 +371,7 @@ export function App() {
                 Switches cleanly between Windows Chat Mode and macOS Task Mode via standard OS Accessibility automation (cua-driver) and sentinel-tracked handoff files.
               </p>
             </div>
-            <div className="tab-track" role="tablist" aria-label="Operating system mode">
+            <div className="tab-track tab-track-grid-2" role="tablist" aria-label="Operating system mode">
               {(["chat", "task"] as const).map((m) => (
                 <button
                   key={m}
@@ -424,7 +424,7 @@ export function App() {
               <div className="composer-row">
                 <div>
                   <span className="field-lbl">Execution mode</span>
-                  <div className="tab-track" role="tablist" aria-label="Composer mode">
+                  <div className="tab-track tab-track-grid-2" role="tablist" aria-label="Composer mode">
                     {(["chat", "task"] as const).map((m) => (
                       <button
                         key={m}
@@ -444,7 +444,7 @@ export function App() {
                 </div>
                 <div>
                   <span className="field-lbl">Model hint</span>
-                  <div className="tab-track" role="tablist" aria-label="Model hint">
+                  <div className="tab-track tab-track-grid-4" role="tablist" aria-label="Model hint">
                     {["auto", "carbon", "neon", "hydrogen"].map((h) => (
                       <button
                         key={h}
@@ -565,7 +565,7 @@ export function App() {
                 Choose a setup method or download verified release archives directly from GitHub Releases.
               </p>
             </div>
-            <div className="tab-track" role="tablist" aria-label="Install methods">
+            <div className="tab-track tab-track-grid-4" role="tablist" aria-label="Install methods">
               {(Object.keys(INSTALL_TABS) as Array<keyof typeof INSTALL_TABS>).map((k) => (
                 <button
                   key={k}

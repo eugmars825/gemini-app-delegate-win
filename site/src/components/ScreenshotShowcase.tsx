@@ -57,13 +57,13 @@ const SHOTS: ShotItem[] = [
   },
 ];
 
-const HEADER_OFFSET = 72;
+const HEADER_OFFSET = 64;
 const MAX_SLIDE_INDEX = SHOTS.length - 1;
 
 function isPinnedViewport(): boolean {
   if (typeof window === "undefined") return false;
   return (
-    window.innerWidth >= 768 &&
+    window.innerWidth >= 840 &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
 }
@@ -271,7 +271,7 @@ export function ScreenshotShowcase() {
                 </p>
               </div>
               <div className="screenshot-nav-bar">
-                <div className="tab-track" role="tablist" aria-label="Screenshot chapters">
+                <div className="tab-track tab-track-grid-4" role="tablist" aria-label="Screenshot chapters">
                   {SHOTS.map((shot, idx) => (
                     <button
                       key={shot.id}

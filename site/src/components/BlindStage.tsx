@@ -63,10 +63,12 @@ function getScrollProgress(): number {
 
 export function BlindStage({ onStateChange }: BlindStageProps) {
   const [slotFloat, setSlotFloat] = useState<number>(REDUCED_SLOT);
+  const [copyFade, setCopyFade] = useState<number>(1);
   const currentRef = useRef<number>(0);
   const targetRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const lastReportRef = useRef<{ slot: number; pct: number }>({ slot: -1, pct: -1 });
+  const lastFadeRef = useRef<number>(1);
   const onChangeRef = useRef(onStateChange);
   onChangeRef.current = onStateChange;
 
@@ -96,10 +98,21 @@ export function BlindStage({ onStateChange }: BlindStageProps) {
       emit(Math.round(val), p);
     };
 
+    const syncCopyFade = () => {
+      const fade = Math.max(0, Math.min(1, 1 - (window.scrollY - 80) / 220));
+      if (Math.abs(fade - lastFadeRef.current) > 0.008 || fade === 0 || fade === 1) {
+        if (fade !== lastFadeRef.current) {
+          lastFadeRef.current = fade;
+          setCopyFade(fade);
+        }
+      }
+    };
+
     const initProgress = getScrollProgress();
     currentRef.current = initProgress;
     targetRef.current = initProgress;
     syncFromProgress(initProgress);
+    syncCopyFade();
 
     const step = () => {
       const diff = targetRef.current - currentRef.current;
@@ -116,6 +129,7 @@ export function BlindStage({ onStateChange }: BlindStageProps) {
 
     const onScrollOrResize = () => {
       targetRef.current = getScrollProgress();
+      syncCopyFade();
       if (rafRef.current === null) {
         rafRef.current = window.requestAnimationFrame(step);
       }
@@ -232,7 +246,7 @@ export function BlindStage({ onStateChange }: BlindStageProps) {
           />
         </svg>
 
-        <div className="blind-opening-copy" style={{ color: openingInk }}>
+        <div className="blind-opening-copy" style={{ color: openingInk, opacity: Number(copyFade.toFixed(3)) }}>
           <div className="blind-clock tabular-nums" data-blind-clock>{clockText}</div>
           <div className="blind-status" data-blind-status>{status}</div>
           <div className="blind-detail" style={{ opacity: detailOpacity }}>{detail}</div>

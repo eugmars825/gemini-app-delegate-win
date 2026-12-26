@@ -45,6 +45,8 @@
   --radius-slat: 0px;
   --radius-now-marker: 3px;
   --radius-icon-nav: 10px;
+  --radius-control-inner: 12px;
+  --radius-control: 16px;
   --radius-icon-hero: 20px;
   --radius-tile: 20px;
   --radius-card: 24px;
