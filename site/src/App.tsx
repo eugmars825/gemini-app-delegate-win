@@ -275,6 +275,17 @@ export function App() {
             <a className="nav-link" href="#install">Install v0.2.2</a>
           </nav>
           <div className="header-actions">
+            <div className="scroll-blind-hud" data-scroll-hud aria-hidden="true">
+              <span className="scroll-blind-hud-text tabular-nums">
+                {blindState.clockText} · {blindState.status}
+              </span>
+              <span className="scroll-blind-hud-track">
+                <span
+                  className="scroll-blind-hud-fill"
+                  style={{ width: `${Math.round(blindState.progress * 100)}%` }}
+                />
+              </span>
+            </div>
             <button
               type="button"
               className="ctrl-btn capsule-btn"
@@ -642,17 +653,6 @@ export function App() {
           );
         })}
       </nav>
-      </div>
-      <div className="scroll-blind-hud" data-scroll-hud aria-hidden="true">
-        <span className="scroll-blind-hud-text tabular-nums">
-          {blindState.clockText} · {blindState.status}
-        </span>
-        <span className="scroll-blind-hud-track">
-          <span
-            className="scroll-blind-hud-fill"
-            style={{ width: `${Math.round(blindState.progress * 100)}%` }}
-          />
-        </span>
       </div>
     </>
   );

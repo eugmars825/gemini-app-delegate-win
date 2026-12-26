@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createTimeline, stagger, svg } from "animejs";
 import { JG_COLORS, JG_DAY_RAMP, mixHex } from "../theme/jalousieGloam";
 
 const RECOMMENDED_ANGLE = 38;
@@ -12,6 +11,34 @@ const SLAT_LENGTH = 46;
 const BOUNDARY_X = 316;
 
 const CUTAWAY_RAMP = [18, 19, 20, 21, 22, 23, 24, 25];
+
+const WIRES = [
+  { x1: 196, x2: 236, start: 0.15, end: 0.34 },
+  { x1: 412, x2: 452, start: 0.44, end: 0.62 },
+  { x1: 628, x2: 668, start: 0.72, end: 0.90 },
+];
+
+const NODES = [
+  { x: 28, w: 168, title: "CLI / MCP Call", sub: "7 stdio tools", start: 0.0, end: 0.18, variant: "default" as const },
+  { x: 236, w: 176, title: "cua-driver UIA", sub: "No tokens or cookies", start: 0.30, end: 0.46, variant: "default" as const },
+  { x: 452, w: 176, title: "Gemini Desktop", sub: "Gemini.exe / Gemini.app", start: 0.58, end: 0.74, variant: "accent" as const },
+  { x: 668, w: 184, title: "result.md", sub: "Sentinel handoff", start: 0.84, end: 1.0, variant: "sun" as const },
+];
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function segmentProgress(pipeT: number, start: number, end: number): number {
+  return clamp01((pipeT - start) / Math.max(end - start, 0.01));
+}
+
+function angleFromProgress(p: number): number {
+  if (p <= 0.5) {
+    return Math.round(12 + (p / 0.5) * (RECOMMENDED_ANGLE - 12));
+  }
+  return Math.round(RECOMMENDED_ANGLE + ((p - 0.5) / 0.5) * (58 - RECOMMENDED_ANGLE));
+}
 
 function getFinding(angle: number): { heading: string; note: string } {
   if (angle < 24) {
@@ -34,35 +61,91 @@ function getFinding(angle: number): { heading: string; note: string } {
 
 export function HandoffDiagram() {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number | null>(null);
+  const resetRafRef = useRef<number | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const currentProgRef = useRef(1);
+  const targetProgRef = useRef(1);
+  const manualOverrideRef = useRef(false);
+
   const [angle, setAngle] = useState(RECOMMENDED_ANGLE);
+  const [scrollProg, setScrollProg] = useState(1);
 
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const tl = createTimeline({ defaults: { ease: "outQuart" } });
-    tl.add(svg.createDrawable(el.querySelectorAll(".bridge-wire")), {
-      draw: "0 1",
-      duration: 640,
-      delay: stagger(90),
-    }).add(
-      el.querySelectorAll(".bridge-node"),
-      { opacity: [0.45, 1], translateY: [6, 0], duration: 360, delay: stagger(70) },
-      "-=420"
-    );
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      currentProgRef.current = 1;
+      targetProgRef.current = 1;
+      setScrollProg(1);
+      setAngle(RECOMMENDED_ANGLE);
+      return;
+    }
+
+    const computeProgress = () => {
+      const el = wrapRef.current;
+      if (!el) return 0;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const start = vh * 0.92;
+      const end = vh * 0.12;
+      return clamp01((start - rect.top) / Math.max(start - end, 1));
+    };
+
+    const applyProgress = (p: number) => {
+      setScrollProg(p);
+      if (!manualOverrideRef.current) {
+        const nextAngle = angleFromProgress(p);
+        setAngle((prev) => (prev === nextAngle ? prev : nextAngle));
+      }
+    };
+
+    const init = computeProgress();
+    currentProgRef.current = init;
+    targetProgRef.current = init;
+    applyProgress(init);
+
+    const startTick = () => {
+      if (scrollRafRef.current !== null) return;
+      const tick = () => {
+        const diff = targetProgRef.current - currentProgRef.current;
+        if (Math.abs(diff) < 0.001) {
+          currentProgRef.current = targetProgRef.current;
+          applyProgress(currentProgRef.current);
+          scrollRafRef.current = null;
+          return;
+        }
+        currentProgRef.current += diff * 0.14;
+        applyProgress(currentProgRef.current);
+        scrollRafRef.current = window.requestAnimationFrame(tick);
+      };
+      scrollRafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    const onScrollOrResize = () => {
+      targetProgRef.current = computeProgress();
+      startTick();
+    };
+
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
     return () => {
-      tl.pause();
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
     };
   }, []);
 
   useEffect(() => {
     return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (resetRafRef.current !== null) cancelAnimationFrame(resetRafRef.current);
     };
   }, []);
 
   const resetToRecommended = () => {
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    manualOverrideRef.current = true;
+    if (resetRafRef.current !== null) cancelAnimationFrame(resetRafRef.current);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || angle === RECOMMENDED_ANGLE) {
       setAngle(RECOMMENDED_ANGLE);
       return;
@@ -75,12 +158,12 @@ export function HandoffDiagram() {
       const eased = 1 - Math.pow(1 - t, 3);
       setAngle(Math.round(startVal + (RECOMMENDED_ANGLE - startVal) * eased));
       if (t < 1) {
-        rafRef.current = requestAnimationFrame(tick);
+        resetRafRef.current = requestAnimationFrame(tick);
       } else {
-        rafRef.current = null;
+        resetRafRef.current = null;
       }
     };
-    rafRef.current = requestAnimationFrame(tick);
+    resetRafRef.current = requestAnimationFrame(tick);
   };
 
   const rad = (angle * Math.PI) / 180;
@@ -91,9 +174,23 @@ export function HandoffDiagram() {
   const beamDrop = Math.tan(Math.min(rad, 1.05)) * 180 + 44;
   const { heading, note } = getFinding(angle);
 
+  const zoomNorm = clamp01(scrollProg / 0.45);
+  const zoomEased = 1 - Math.pow(1 - zoomNorm, 2);
+  const frameScale = 0.92 + zoomEased * 0.08;
+  const frameOpacity = 0.72 + zoomEased * 0.28;
+  const pipeT = clamp01((scrollProg - 0.15) / 0.70);
+
   return (
     <div ref={wrapRef} className="handoff-section">
-      <div className="cutaway-frame" style={{ backgroundColor: JG_COLORS.sectionWall }}>
+      <div
+        className="cutaway-frame"
+        data-handoff-frame
+        style={{
+          backgroundColor: JG_COLORS.sectionWall,
+          transform: `scale(${frameScale.toFixed(4)})`,
+          opacity: frameOpacity.toFixed(4),
+        }}
+      >
         <svg
           viewBox="0 0 880 392"
           className="cutaway-svg"
@@ -189,30 +286,80 @@ export function HandoffDiagram() {
             );
           })}
 
-          <path className="bridge-wire" d="M 196 318 L 236 318" stroke={JG_COLORS.sun} strokeWidth="2.6" fill="none" />
-          <path className="bridge-wire" d="M 412 318 L 452 318" stroke={JG_COLORS.sun} strokeWidth="2.6" fill="none" />
-          <path className="bridge-wire" d="M 628 318 L 668 318" stroke={JG_COLORS.sun} strokeWidth="2.6" fill="none" />
+          {WIRES.map((wire, idx) => {
+            const wp = segmentProgress(pipeT, wire.start, wire.end);
+            const dotX = wire.x1 + (wire.x2 - wire.x1) * wp;
+            return (
+              <g key={idx}>
+                <path
+                  className="bridge-wire"
+                  d={`M ${wire.x1} 318 L ${wire.x2} 318`}
+                  pathLength={1}
+                  stroke={JG_COLORS.sun}
+                  strokeWidth="2.6"
+                  strokeDasharray="1"
+                  strokeDashoffset={(1 - wp).toFixed(4)}
+                  fill="none"
+                />
+                {wp > 0 && wp < 1 && (
+                  <circle cx={dotX} cy={318} r="4.5" fill={JG_COLORS.sun} />
+                )}
+              </g>
+            );
+          })}
 
-          <g className="bridge-node">
-            <rect x="28" y="284" width="168" height="68" rx="14" fill={JG_COLORS.wallHigh} stroke={JG_COLORS.soft} strokeOpacity="0.45" strokeWidth="1.4" />
-            <text x="112" y="313" textAnchor="middle" fill={JG_COLORS.text} fontSize="14" fontWeight="600">CLI / MCP Call</text>
-            <text x="112" y="334" textAnchor="middle" fill={JG_COLORS.soft} fontSize="12">7 stdio tools</text>
-          </g>
-          <g className="bridge-node">
-            <rect x="236" y="284" width="176" height="68" rx="14" fill={JG_COLORS.wallHigh} stroke={JG_COLORS.soft} strokeOpacity="0.45" strokeWidth="1.4" />
-            <text x="324" y="313" textAnchor="middle" fill={JG_COLORS.text} fontSize="14" fontWeight="600">cua-driver UIA</text>
-            <text x="324" y="334" textAnchor="middle" fill={JG_COLORS.soft} fontSize="12">No tokens or cookies</text>
-          </g>
-          <g className="bridge-node">
-            <rect x="452" y="284" width="176" height="68" rx="14" fill={JG_COLORS.wallHigh} stroke={JG_COLORS.sun} strokeWidth="1.5" />
-            <text x="540" y="313" textAnchor="middle" fill={JG_COLORS.text} fontSize="14" fontWeight="600">Gemini Desktop</text>
-            <text x="540" y="334" textAnchor="middle" fill={JG_COLORS.soft} fontSize="12">Gemini.exe / Gemini.app</text>
-          </g>
-          <g className="bridge-node">
-            <rect x="668" y="284" width="184" height="68" rx="14" fill={JG_COLORS.sun} />
-            <text x="760" y="313" textAnchor="middle" fill={JG_COLORS.ink} fontSize="14" fontWeight="700">result.md</text>
-            <text x="760" y="334" textAnchor="middle" fill={JG_COLORS.ink} fontSize="12">Sentinel handoff</text>
-          </g>
+          {NODES.map((node, idx) => {
+            const np = segmentProgress(pipeT, node.start, node.end);
+            const nodeOpacity = 0.42 + np * 0.58;
+            const nodeScale = 0.96 + np * 0.04;
+            const isSun = node.variant === "sun";
+            const isAccent = node.variant === "accent";
+            const cx = node.x + node.w / 2;
+            return (
+              <g
+                key={idx}
+                className="bridge-node"
+                data-bridge-node={idx}
+                style={{
+                  opacity: nodeOpacity.toFixed(3),
+                  transform: `scale(${nodeScale.toFixed(4)})`,
+                  transformBox: "fill-box",
+                  transformOrigin: "center",
+                }}
+              >
+                <rect
+                  x={node.x}
+                  y="284"
+                  width={node.w}
+                  height="68"
+                  rx="14"
+                  fill={isSun ? JG_COLORS.sun : JG_COLORS.wallHigh}
+                  stroke={isSun ? undefined : isAccent ? JG_COLORS.sun : JG_COLORS.soft}
+                  strokeOpacity={isSun || isAccent ? undefined : 0.45}
+                  strokeWidth={isSun ? undefined : isAccent ? 1.5 : 1.4}
+                />
+                <text
+                  x={cx}
+                  y="313"
+                  textAnchor="middle"
+                  fill={isSun ? JG_COLORS.ink : JG_COLORS.text}
+                  fontSize="14"
+                  fontWeight={isSun ? "700" : "600"}
+                >
+                  {node.title}
+                </text>
+                <text
+                  x={cx}
+                  y="334"
+                  textAnchor="middle"
+                  fill={isSun ? JG_COLORS.ink : JG_COLORS.soft}
+                  fontSize="12"
+                >
+                  {node.sub}
+                </text>
+              </g>
+            );
+          })}
         </svg>
       </div>
 
@@ -234,7 +381,8 @@ export function HandoffDiagram() {
             step={1}
             value={angle}
             onChange={(e) => {
-              if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+              manualOverrideRef.current = true;
+              if (resetRafRef.current !== null) cancelAnimationFrame(resetRafRef.current);
               setAngle(Number(e.target.value));
             }}
             className="jg-range cutaway-range"

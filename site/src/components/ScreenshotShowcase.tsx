@@ -58,6 +58,7 @@ const SHOTS: ShotItem[] = [
 ];
 
 const HEADER_OFFSET = 72;
+const MAX_SLIDE_INDEX = SHOTS.length - 1;
 
 function isPinnedViewport(): boolean {
   if (typeof window === "undefined") return false;
@@ -70,15 +71,41 @@ function isPinnedViewport(): boolean {
 export function ScreenshotShowcase() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
   const runwayRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
+  const currentPosRef = useRef(0);
+  const targetPosRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+
   const active = SHOTS[activeIndex];
 
-  const openLightbox = useCallback((trigger?: HTMLButtonElement | null) => {
+  const applySlidePos = useCallback((pos: number, progressRatio: number) => {
+    const clampedPos = Math.max(0, Math.min(MAX_SLIDE_INDEX, pos));
+    if (trackRef.current) {
+      trackRef.current.style.transform = `translate3d(${(-clampedPos * 100).toFixed(3)}%, 0, 0)`;
+    }
+    slideRefs.current.forEach((el, idx) => {
+      if (!el) return;
+      const dist = Math.min(1, Math.abs(idx - clampedPos));
+      const scale = 1 - dist * 0.12;
+      const opacity = 1 - dist * 0.58;
+      el.style.transform = `scale(${scale.toFixed(4)})`;
+      el.style.opacity = opacity.toFixed(4);
+    });
+    if (progressBarRef.current) {
+      progressBarRef.current.style.width = `${(Math.max(0, Math.min(1, progressRatio)) * 100).toFixed(2)}%`;
+    }
+  }, []);
+
+  const openLightbox = useCallback((idx: number, trigger?: HTMLButtonElement | null) => {
+    setActiveIndex(idx);
     if (trigger) openerRef.current = trigger;
     setLightboxOpen(true);
   }, []);
@@ -90,28 +117,52 @@ export function ScreenshotShowcase() {
     }, 0);
   }, []);
 
-  const scrollToChapter = useCallback((idx: number) => {
-    const clampedIdx = Math.max(0, Math.min(SHOTS.length - 1, idx));
-    setActiveIndex(clampedIdx);
-    if (!isPinnedViewport() || !runwayRef.current) {
-      if (progressBarRef.current) {
-        progressBarRef.current.style.width = `${((clampedIdx + 1) / SHOTS.length) * 100}%`;
+  const scrollToChapter = useCallback(
+    (idx: number) => {
+      const clampedIdx = Math.max(0, Math.min(MAX_SLIDE_INDEX, idx));
+      setActiveIndex(clampedIdx);
+      if (!isPinnedViewport() || !runwayRef.current) {
+        currentPosRef.current = clampedIdx;
+        targetPosRef.current = clampedIdx;
+        applySlidePos(clampedIdx, clampedIdx / MAX_SLIDE_INDEX);
+        return;
       }
-      return;
-    }
-    const runway = runwayRef.current;
-    const runwayTop = runway.getBoundingClientRect().top + window.scrollY;
-    const scrollable = Math.max(runway.offsetHeight - (window.innerHeight - HEADER_OFFSET), 1);
-    const targetY = runwayTop - HEADER_OFFSET + ((clampedIdx + 0.5) / SHOTS.length) * scrollable;
-    window.scrollTo({ top: Math.max(0, targetY), behavior: "smooth" });
-  }, []);
+      const runway = runwayRef.current;
+      const runwayTop = runway.getBoundingClientRect().top + window.scrollY;
+      const scrollable = Math.max(runway.offsetHeight - (window.innerHeight - HEADER_OFFSET), 1);
+      const targetY = runwayTop - HEADER_OFFSET + (clampedIdx / MAX_SLIDE_INDEX) * scrollable;
+      window.scrollTo({ top: Math.max(0, targetY), behavior: "smooth" });
+    },
+    [applySlidePos]
+  );
 
   const stepShot = useCallback((delta: number) => {
     setActiveIndex((idx) => (idx + delta + SHOTS.length) % SHOTS.length);
   }, []);
 
   useEffect(() => {
-    const syncProgress = () => {
+    const startTick = () => {
+      if (rafRef.current !== null) return;
+      const tick = () => {
+        const diff = targetPosRef.current - currentPosRef.current;
+        if (Math.abs(diff) < 0.0008) {
+          currentPosRef.current = targetPosRef.current;
+          applySlidePos(currentPosRef.current, currentPosRef.current / MAX_SLIDE_INDEX);
+          const settledIdx = Math.round(currentPosRef.current);
+          setActiveIndex((prev) => (prev === settledIdx ? prev : settledIdx));
+          rafRef.current = null;
+          return;
+        }
+        currentPosRef.current += diff * 0.16;
+        applySlidePos(currentPosRef.current, currentPosRef.current / MAX_SLIDE_INDEX);
+        const nextIdx = Math.round(currentPosRef.current);
+        setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+        rafRef.current = window.requestAnimationFrame(tick);
+      };
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    const syncFromScroll = () => {
       if (!isPinnedViewport()) {
         return;
       }
@@ -120,27 +171,44 @@ export function ScreenshotShowcase() {
       const rect = runway.getBoundingClientRect();
       const scrollable = Math.max(rect.height - (window.innerHeight - HEADER_OFFSET), 1);
       const progress = Math.max(0, Math.min(1, (HEADER_OFFSET - rect.top) / scrollable));
-      if (progressBarRef.current) {
-        progressBarRef.current.style.width = `${(progress * 100).toFixed(2)}%`;
-      }
-      const nextIdx = Math.min(SHOTS.length - 1, Math.floor(progress * SHOTS.length));
-      setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+      targetPosRef.current = progress * MAX_SLIDE_INDEX;
+      startTick();
     };
 
-    syncProgress();
-    window.addEventListener("scroll", syncProgress, { passive: true });
-    window.addEventListener("resize", syncProgress, { passive: true });
+    if (isPinnedViewport()) {
+      const runway = runwayRef.current;
+      if (runway) {
+        const rect = runway.getBoundingClientRect();
+        const scrollable = Math.max(rect.height - (window.innerHeight - HEADER_OFFSET), 1);
+        const initProgress = Math.max(0, Math.min(1, (HEADER_OFFSET - rect.top) / scrollable));
+        currentPosRef.current = initProgress * MAX_SLIDE_INDEX;
+        targetPosRef.current = currentPosRef.current;
+        applySlidePos(currentPosRef.current, initProgress);
+        setActiveIndex(Math.round(currentPosRef.current));
+      }
+    } else {
+      applySlidePos(0, 0);
+    }
+
+    window.addEventListener("scroll", syncFromScroll, { passive: true });
+    window.addEventListener("resize", syncFromScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", syncProgress);
-      window.removeEventListener("resize", syncProgress);
+      window.removeEventListener("scroll", syncFromScroll);
+      window.removeEventListener("resize", syncFromScroll);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-  }, []);
+  }, [applySlidePos]);
 
   useEffect(() => {
-    if (!isPinnedViewport() && progressBarRef.current) {
-      progressBarRef.current.style.width = `${((activeIndex + 1) / SHOTS.length) * 100}%`;
+    if (!isPinnedViewport()) {
+      currentPosRef.current = activeIndex;
+      targetPosRef.current = activeIndex;
+      applySlidePos(activeIndex, activeIndex / MAX_SLIDE_INDEX);
     }
-  }, [activeIndex]);
+  }, [activeIndex, applySlidePos]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -199,7 +267,7 @@ export function ScreenshotShowcase() {
               <div className="section-head showcase-head">
                 <h2 className="section-title">Product screenshots</h2>
                 <p className="section-desc">
-                  Scroll through four bridge views, or jump by chapter.
+                  Scroll to glide through four views, or jump by chapter.
                 </p>
               </div>
               <div className="screenshot-nav-bar">
@@ -226,31 +294,46 @@ export function ScreenshotShowcase() {
               </div>
             </div>
 
-            <div className="shot-stage-frame">
-              <button
-                ref={openerRef}
-                type="button"
-                data-open-lightbox
-                className="shot-stage-media-btn"
-                aria-label={`Inspect ${active.title} full size`}
-                onClick={(e) => openLightbox(e.currentTarget)}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.img
-                    key={active.id}
-                    src={active.src}
-                    alt={active.alt}
-                    width={1200}
-                    height={750}
-                    fetchPriority={activeIndex === 0 ? "high" : "auto"}
-                    className="shot-stage-img"
-                    initial={{ opacity: 0, filter: "blur(5px)", y: 10, scale: 0.99 }}
-                    animate={{ opacity: 1, filter: "blur(0px)", y: 0, scale: 1 }}
-                    exit={{ opacity: 0, filter: "blur(4px)", y: -6, scale: 0.99 }}
-                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                  />
-                </AnimatePresence>
-              </button>
+            <div className="shot-carousel-viewport">
+              <div ref={trackRef} className="shot-carousel-track" data-showcase-track>
+                {SHOTS.map((shot, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
+                    <div
+                      key={shot.id}
+                      ref={(el) => {
+                        slideRefs.current[idx] = el;
+                      }}
+                      className={`shot-slide${isActive ? " is-active" : ""}`}
+                      aria-hidden={!isActive}
+                      data-showcase-slide={idx}
+                    >
+                      <div className="shot-stage-frame">
+                        <button
+                          ref={idx === 0 ? openerRef : undefined}
+                          type="button"
+                          tabIndex={isActive ? 0 : -1}
+                          {...(idx === 0 ? { "data-open-lightbox": "" } : {})}
+                          data-open-lightbox-slide={idx}
+                          className="shot-stage-media-btn"
+                          aria-label={`Inspect ${shot.title} full size`}
+                          onClick={(e) => openLightbox(idx, e.currentTarget)}
+                        >
+                          <img
+                            src={shot.src}
+                            alt={shot.alt}
+                            width={1200}
+                            height={750}
+                            fetchPriority={idx === 0 ? "high" : undefined}
+                            loading={idx === 0 ? undefined : "lazy"}
+                            className="shot-stage-img"
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="shot-stage-foot">
@@ -292,7 +375,7 @@ export function ScreenshotShowcase() {
                 <button
                   type="button"
                   className="btn-secondary capsule-btn"
-                  onClick={(e) => openLightbox(e.currentTarget)}
+                  onClick={(e) => openLightbox(activeIndex, e.currentTarget)}
                 >
                   <ExpandIcon size={16} />
                   <span>Inspect Full Size</span>
@@ -305,11 +388,10 @@ export function ScreenshotShowcase() {
                 ref={progressBarRef}
                 className="shot-progress-fill"
                 data-showcase-progress
-                style={{ width: `${((activeIndex + 1) / SHOTS.length) * 100}%` }}
+                style={{ width: `${(activeIndex / MAX_SLIDE_INDEX) * 100}%` }}
               />
-              <span className="shot-progress-tick" style={{ left: "25%" }} />
-              <span className="shot-progress-tick" style={{ left: "50%" }} />
-              <span className="shot-progress-tick" style={{ left: "75%" }} />
+              <span className="shot-progress-tick" style={{ left: "33.33%" }} />
+              <span className="shot-progress-tick" style={{ left: "66.66%" }} />
             </div>
           </div>
         </div>
