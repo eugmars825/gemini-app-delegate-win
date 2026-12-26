@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BlindStage } from "./components/BlindStage";
 import { HandoffDiagram } from "./components/HandoffDiagram";
-import { HeroCanvas } from "./components/HeroCanvas";
 import {
   CheckIcon,
   ClockIcon,
@@ -370,30 +369,23 @@ export function App() {
               ))}
             </div>
 
-            <div className="f2-grid-12 modes-split">
-              <div className="modes-table-col">
-                <div className="compare-wrap">
-                  <table className="compare-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Capability</th>
-                        <th scope="col">{MODES[mode].label}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {MODES[mode].rows.map(([k, v]) => (
-                        <tr key={k}>
-                          <td><strong>{k}</strong></td>
-                          <td>{v}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              <div className="modes-scene-col">
-                <HeroCanvas theme={theme} mode={mode} />
-              </div>
+            <div className="compare-wrap">
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">{MODES[mode].label}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MODES[mode].rows.map(([k, v]) => (
+                    <tr key={k}>
+                      <td><strong>{k}</strong></td>
+                      <td>{v}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
 
             <HandoffDiagram />

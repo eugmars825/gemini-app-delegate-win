@@ -17,23 +17,6 @@ export function MoonIcon({ size = 18 }: IconProps) {
   );
 }
 
-export function PlayIcon({ size = 16 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M8 5.5v13l10-6.5L8 5.5Z" />
-    </svg>
-  );
-}
-
-export function PauseIcon({ size = 16 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="6.5" y="5" width="4" height="14" rx="1" />
-      <rect x="13.5" y="5" width="4" height="14" rx="1" />
-    </svg>
-  );
-}
-
 export function CopyIcon({ size = 16 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">

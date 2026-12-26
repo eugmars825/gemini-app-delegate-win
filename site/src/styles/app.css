@@ -96,7 +96,6 @@ body {
 .ctrl-btn,
 .btn-primary,
 .btn-secondary,
-.scene-toggle-btn,
 .sun-capsule-btn,
 .toggle-pill,
 .tab-btn {
@@ -671,16 +670,8 @@ body {
   color: var(--text-secondary);
 }
 
-.modes-split {
-  margin-top: 20px;
-  align-items: stretch;
-  gap: 24px;
-}
-.modes-table-col { grid-column: span 7; min-width: 0; }
-.modes-scene-col { grid-column: span 5; min-width: 0; display: flex; }
-
 .compare-wrap {
-  height: 100%;
+  margin-top: 20px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
@@ -704,61 +695,6 @@ body {
   font-weight: 600;
 }
 .compare-table tr:last-child td { border-bottom: none; }
-
-.scene-stage {
-  position: relative;
-  width: 100%;
-  min-height: 340px;
-  border-radius: var(--radius-diagram);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-recessed);
-  overflow: hidden;
-}
-.scene-canvas { width: 100%; height: 100%; }
-.scene-fallback {
-  height: 100%;
-  min-height: 340px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--text-secondary);
-}
-.scene-controls {
-  position: absolute;
-  inset-inline: 14px;
-  bottom: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.scene-legend {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: var(--text-primary);
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-}
-.scene-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-control);
-  background: var(--surface-elevated);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.scene-toggle-btn:hover { background: var(--surface-hover); }
-.scene-toggle-btn:active { transform: scale(0.98); }
 
 .handoff-section {
   margin-top: 32px;
@@ -1096,8 +1032,6 @@ body {
 @media (max-width: 1023px) {
   .hero-copy-col,
   .hero-stage-col,
-  .modes-table-col,
-  .modes-scene-col,
   .install-main,
   .install-side {
     grid-column: span 12;
@@ -1114,8 +1048,6 @@ body {
 @media (max-width: 639px) {
   .hero-copy-col,
   .hero-stage-col,
-  .modes-table-col,
-  .modes-scene-col,
   .install-main,
   .install-side {
     grid-column: span 1;
