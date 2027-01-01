@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -242,6 +243,27 @@ class TestWindowsPortFeatures(unittest.TestCase):
             self.assertEqual(len(warnings), 2)
             self.assertTrue(any("binary" in w.lower() for w in warnings))
             self.assertTrue(any("direct" in w.lower() for w in warnings))
+
+    def test_windows_clipboard_paste_uses_press_key_with_modifiers(self):
+        target = {"element_token": "s1:99", "frame": {"x": 10, "y": 10, "w": 200, "h": 40}}
+        prompt = "line1\nline2"
+        with tempfile.TemporaryDirectory() as cache, \
+                patch.object(gad, "IS_WINDOWS", True), \
+                patch.object(gad, "IS_MACOS", False), \
+                patch.object(gad, "CACHE_DIR", Path(cache)), \
+                patch.object(gad.time, "sleep"):
+            client = gad.CuaClient(binary="dummy-cua")
+            with patch.object(client, "get_elements", return_value={"elements": [target]}), \
+                    patch.object(client, "clipboard_read_text", return_value="previous"), \
+                    patch.object(client, "clipboard_write_text") as write, \
+                    patch.object(client, "call") as call:
+                method = client.paste_into_element(100, 200, lambda items: target, prompt)
+                self.assertEqual(method, "clipboard_paste")
+                call.assert_called_once_with("press_key", {
+                    "pid": 100, "window_id": 200, "key": "v", "modifiers": ["ctrl"],
+                    "x": 110.0, "y": 30.0, "delivery_mode": "foreground",
+                }, timeout=20.0)
+                self.assertEqual([c.args[0] for c in write.call_args_list], [prompt, "previous"])
 
     def test_macos_paste_into_element_uses_background_type_text_for_long_prompts(self):
         calls = []
