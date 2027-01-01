@@ -1046,11 +1046,12 @@ class CuaClient:
             self.clipboard_write_text(text)
             mod_key = "cmd" if IS_MACOS else "ctrl"
             self.call(
-                "hotkey",
+                "press_key",
                 {
                     "pid": pid,
                     "window_id": window_id,
-                    "keys": [mod_key, "v"],
+                    "key": "v",
+                    "modifiers": [mod_key],
                     "x": cx,
                     "y": cy,
                     "delivery_mode": "foreground",
