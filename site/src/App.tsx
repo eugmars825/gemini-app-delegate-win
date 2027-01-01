@@ -692,8 +692,8 @@ export function App() {
               <nav className="footer-mono-links" aria-label="Footer links">
                 <a href="https://github.com/eugmars825/gemini-app-delegate-win">GitHub Repo</a>
                 <a href="https://github.com/eugmars825/gemini-app-delegate-win/releases/tag/v0.2.2">v0.2.2 Releases</a>
-                <a href="https://eugmars825.github.io/">All Projects</a>
-                <a href="https://eugmars825.github.io/robots.txt">robots.txt</a>
+                <a href="https://eugmars.pages.dev/">All Projects</a>
+                <a href="/robots.txt">robots.txt</a>
               </nav>
             </div>
             <div className="footer-attribution">
