@@ -1508,8 +1508,16 @@ body {
   .scroll-blind-hud { display: inline-flex; }
 }
 
-@media (min-width: 1440px) {
+@media (min-width: 1680px) {
   .brand-role { display: inline-block; }
+}
+
+@media (min-width: 1024px) {
+  .brand-link { flex-shrink: 0; }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .nav-link { padding: 0 9px; font-size: 0.85rem; }
 }
 
 @media (min-width: 840px) and (max-width: 1080px) {
